@@ -81,7 +81,7 @@ class PAIReDDataset(IterableDataset):
                     mask = random_number < data["weight"]
                 else:
                     print('### NO weighted sampling ###')
-                    mask = np.ones(data["global_features"].shape, dtype=np.bool8) #This is just a workaround to not cut everything away. This needs to be fixed! Normally it works with the if-else statement above and this line does not exist.
+                    mask = np.ones(data["global_features"].shape, dtype=bool) #This is just a workaround to not cut everything away. This needs to be fixed! Normally it works with the if-else statement above and this line does not exist.
 
                 if self.verbose:
                     print('----------- MASK DEBUG --------------')

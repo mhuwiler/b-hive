@@ -73,7 +73,7 @@ class L1TDataset(IterableDataset):
                     random_number = np.random.rand(len(global_arrs))
                     mask = random_number < weight
                 else:
-                    mask = np.ones(global_arrs.shape, dtype=np.bool8)
+                    mask = np.ones(global_arrs.shape, dtype=bool)
 
                 # truth from all truths to classes
                 truths = np.ones(len(_truths))

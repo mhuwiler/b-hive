@@ -26,14 +26,14 @@ class L1PFCandidateAndVertexProcessing(PFCandidateAndVertexProcessing):
             truth_arr = structured_array_from_tree_truth_from_dict(
                 events=events,
                 truth_dict=self.truths,
-                precision=np.bool8,
+                precision=bool,
                 feature_length=1,
             )
         else:
             truth_arr = structured_array_from_tree(
                 events=events,
                 keys=self.truths,
-                precision=np.bool8,
+                precision=bool,
                 feature_length=1,
             )
 
