@@ -337,7 +337,7 @@ class L1TTorchBase(Classifier, nn.Module):
             (b_pred + other_pred) > 0, (b_pred) / (b_pred + other_pred), -1
         )
 
-        no_veto = np.ones(b_pred.shape, dtype=np.bool)
+        no_veto = np.ones(b_pred.shape, dtype=bool)
 
         labels = ["bvsall"]
         discs = [bvsall]

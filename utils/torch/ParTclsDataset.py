@@ -79,7 +79,7 @@ class ParTclsDataset(IterableDataset):
                             random_number[data["process"] == proc] *= proc_w
                     mask = random_number < data["weight"]
                 else:
-                    mask = np.ones(data["global_features"].shape, dtype=np.bool8)
+                    mask = np.ones(data["global_features"].shape, dtype=bool)
 
                 if self.verbose:
                     print(f"Keeping {np.sum(mask)}/{len(mask)} events")
