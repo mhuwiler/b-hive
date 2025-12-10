@@ -471,14 +471,12 @@ class HF_TransformerEncoderLayer(nn.Module):
         """
 
         src2 = self.norm0(src)
-        
-        merged_mask = self.self_attn.merge_masks(mask, padding_mask, src2)[0]
                 
         src2 = self.self_attn(
             src2,
             src2,
             src2,
-            attn_mask=merged_mask.reshape(-1, merged_mask.shape[2], merged_mask.shape[2]),
+            attn_mask=mask,
         )[0]
         src = src + src2
         src = self.norm1(src)
@@ -837,6 +835,8 @@ class PAIReDTagger(nn.Module):
 
         padding_mask = torch.cat((cpf_4v[:, :, :], sv_4v[:, :, :]), dim=1) #mask shape (batch_size, seq_len) ##if emergy, then remove ones that acces px: [:, :, :1]
         padding_mask = torch.eq(padding_mask[:, :, 3], 0.0) # can switch to energy if wanted
+        
+        pad = (padding_mask.unsqueeze(1) + padding_mask.unsqueeze(2)).to(cpf_4v.dtype) * torch.finfo(cpf_4v.dtype).min
 
         if self.build_4v: #Only if using the pt, eta, phi, e representation. Set to false if using px, py, pz, e for the 4v
             cpf_4v = build_E_p(cpf_4v)
@@ -851,9 +851,10 @@ class PAIReDTagger(nn.Module):
         
         v = lorentz_vectors.transpose(1, 2) #hint: torch.transpose does the same as np.swapaxes
         
-        attn_mask = self.pair_embed(v).view(-1, v.size(-1), v.size(-1))    #Computes the kinematics link between each pair of jet consituents which will be an attention bias in the MHA
-        
-        enc = self.Encoder(enc, attn_mask, padding_mask)
+        attn_mask = self.pair_embed(v) #Computes the kinematics link between each pair of jet consituents which will be an attention bias in the MHA
+        attn_mask = attn_mask + pad.unsqueeze(dim=1)
+    
+        enc = self.Encoder(enc, attn_mask.reshape(-1, v.size(-1), v.size(-1)), padding_mask)
 
         cls_tokens = self.cls_token.expand(enc.size(0), 1, -1)
         cls_tokens = self.CLS_EncoderLayer1(cls_tokens, enc, padding_mask)
