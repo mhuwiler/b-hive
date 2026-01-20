@@ -3,8 +3,17 @@
 All notable changes to the b-hive machine learning framework will be documented in this file.
 
 ---
+## [1.1.1] - MLflow for b-hive
+#### Added
+- **MLflow Integration**: Added MLflow tracking support for model training.
+- Available both with and without torch compilation
+- Automatically logs system metrics and model performance metrics with a default directory `MLflow_output` in the bhive output folder or at Vanderbilt's MLTF server if a token is exported.
+- See [`README.md`](README.md) for details on usage.
 
+#### Remark
+- Will potentially be moved to a decorator in future versions for cleaner implementation.
 
+---
 
 ## [1.1.0] - AN Status, LZ4 Integration & Advanced Features - 2025
 

@@ -2,6 +2,8 @@ import math
 import torch
 import torch.nn as nn
 import os
+import mlflow
+import mlflow.pytorch
 import numpy as np
 from functools import partial
 
@@ -129,6 +131,14 @@ class Classifier_base(nn.Module):
         torch_compile_mode=None,
         **kwargs,
     ):
+        #Nested MLflow tracking setup
+        mlflow_parent_run = mlflow.active_run()
+        if mlflow_parent_run:
+            mlflow.start_run(nested=True, run_name="model_performance_metrics")
+            mlflow_nested_run = mlflow.active_run()
+            print(f"Active nested MLflow run name: {mlflow_nested_run.info.run_name}, run_id: {mlflow_nested_run.info.run_id}")
+        else:
+            mlflow_nested_run = None
         
         if self.use_torch_compile:
             self.compile_step = torch.compile(self.step, mode=torch_compile_mode)
@@ -180,6 +190,13 @@ class Classifier_base(nn.Module):
                 "acc_val": acc_validation,
             }
             
+            # If MLflow tracking active, Log model metrics.
+            if mlflow_nested_run:
+                mlflow.log_metric("Training Loss", loss_training, step=t)
+                mlflow.log_metric("Training Accuracy", acc_training, step=t)
+                mlflow.log_metric("Validation Loss", loss_validation, step=t)
+                mlflow.log_metric("Validation Accuracy", acc_validation, step=t)
+
             # Save the current model
             torch.save(checkpoint, f"{directory}/model_{t}.pt")
             
@@ -204,7 +221,14 @@ class Classifier_base(nn.Module):
                 acc=validation_metrics["acc"],
                 allow_pickle=True,
             )
-        
+        #End MLflow run
+        if mlflow_nested_run:
+            try:
+                mlflow.end_run()
+                print("MLflow nested run ended.")
+            except Exception as e:
+                print(f"Error ending MLflow run: {e}")
+
         return train_metrics, validation_metrics
 
     def predict_model(

@@ -344,3 +344,32 @@ Now have a looko at the results and start training your tagger on a real dataset
 This describes how to add new models and configs TODO!
 
 Classifiers are based on the parent class `utils/models/base_model.py`. Each model `utils/models` is a child class with its own specification regarding `forward()` function. Other methods could be directly overwritten in the child class, but don't change `base_model.py`.
+
+## MLflow Tracking
+
+MLflow tracking can be turned on via the `--track-mlflow` parameter. When set to `True`, MLflow will automatically activate the tracking of useful system metrics, like GPU/CPU storage, memory use, etc., along with a set of standard model performance metrics when inheriting from b-hive's base model class. 
+
+Users can access stored/tracked metrics and parameters via the MLflow UI, either on a local tracking server (see [MLflow Tracking Quickstart](https://mlflow.org/docs/latest/ml/tracking/quickstart)), or the available tracking server at Vanderbilt Univerity's Machine Learning Training Facility ([MLTF](https://docs.mltf.vu/)). 
+
+### Local tracking
+For a local tracking server you need browser access. Therefore, you might want to get the `MLflow_output` directory (created in your b-hive output directoy) from the remote cluster you used for training to your local machine. Additionally, note that the b-hive environment only includes the `mlflow-skinny` package, which does not include the mlflow ui. Therefore, activate a separate conda/mamba environment, install the full `mlflow` package, and start the server via:
+```bash
+mlflow ui --backend-store-uri file:$(pwd)/MLflow_output
+```
+from your b-hive output directory that includes the `MLflow_output` folder.
+You will then be able to access the MLflow overview interface in your browser by clicking on the provided localhost link in the terminal.
+
+### MLTF tracking at Vanderbilt
+To use the dedicated server at MLTF:
+
+1. Set the MLflow URI:
+```bash
+export MLFLOW_TRACKING_URI=https://mlflow-test.mltf.k8s.accre.vanderbilt.edu
+```
+2. Authenticate your use of the MLTF server:
+```bash
+export $(mlflow-token)
+```
+where you will be given a browser link that will allow you to log in via your CERN SSO.
+
+3. You can now access your MLflow runs at [mlflow-test.mltf.k8s.accre.vanderbilt.edu](http://mlflow-test.mltf.k8s.accre.vanderbilt.edu)

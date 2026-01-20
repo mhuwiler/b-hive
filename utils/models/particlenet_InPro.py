@@ -718,7 +718,7 @@ class UParticleNetTaggerHLT(ParticleNetTaggerHLT):
         torch_compile_mode=None,
         **kwargs,
     ):
-        
+
         if self.use_torch_compile:
             self.compile_step = torch.compile(self.step, mode=torch_compile_mode)
             

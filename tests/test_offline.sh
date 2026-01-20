@@ -52,7 +52,6 @@ for task in DatasetConstructorTask TrainingTask InferenceTask ROCCurveTask; do #
     done
 done
 echo "Begining test..."
-
 printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
 printf "+         Test 1:  part_run3 + ParticleNet_InPro + epoch_lin_decay + Adam                                                       +\n"
 printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n\n"
@@ -191,6 +190,29 @@ time law run ROCCurveTask \
         --mixed-precision True \
         --use-torch-compile True \
         --torch-compile-mode reduce-overhead 
+printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
+printf "+         Test 7:  part_run3 + ParticleNet_InPro + epoch_lin_decay + Adam + MLflow                                                 +\n"
+printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n\n"
+
+time law run ROCCurveTask \
+        --debug True \
+        --DatasetConstructorTask-chunk-size 1000 \
+        --config part_run3 \
+        --training-version $test_version \
+        --dataset-version $test_version \
+        --filelist $FILELIST \
+        --test-dataset-version $test_version \
+        --test-filelist $FILELIST  \
+        --model-name ParticleNet_InPro \
+        --epochs 5 \
+        --batch-size 4 \
+        --lr-scheduler epoch_lin_decay \
+        --lr-decay-factor 0.1 \
+        --optimizer Adam \
+        --mixed-precision False \
+        --use-torch-compile True \
+        --torch-compile-mode default \
+        --track-mlflow True
 
 printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
 printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"

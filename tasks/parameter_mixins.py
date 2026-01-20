@@ -97,6 +97,10 @@ class TrainingDependency(object):
         default="default",
         description="The mode for torch.compile if used. Default: default",
     )
+    track_mlflow = luigi.BoolParameter(
+        default=False,
+        description="Track system metrics, training parameters, and model metrics with MLFlow. Default: False",
+    )
     
     def store_parts(self):
         parts = super().store_parts()

@@ -1,15 +1,15 @@
 import law
 import luigi
 import os
+import subprocess
 import json
 import torch
 import lz4.frame
 from torch.utils.data import DataLoader
 from pathlib import Path
-
-#debug
 import psutil
 import time
+import warnings
 
 from tasks.base import BaseTask
 from tasks.dataset import DatasetConstructorTask
@@ -25,6 +25,8 @@ from utils.plotting.roc import plot_roc_list, plot_losses
 from utils.weighting.batches import compute_class_weights, expected_batches
 from torch.nn import Module
 
+import mlflow
+
 def import_libraries():
     from torch.utils.data import DataLoader
     import torch
@@ -36,7 +38,7 @@ def import_libraries():
     from utils.optimizing.OptimizerLoader import OptimizerLoader
     from utils.torch.DatasetLoader import DatasetLoader
     from torch.nn import Module
-    
+
     return DataLoader, torch, np, pick_attack, plot_roc_list, plot_losses, plot_accuracy, SchedulerLoader, OptimizerLoader, DatasetLoader, Module
 
 law.contrib.load("numpy")
@@ -173,7 +175,35 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
         DataLoader, torch, np, pick_attack, plot_roc_list, plot_losses, plot_accuracy, SchedulerLoader, OptimizerLoader, DatasetLoader, Module = import_libraries()
         
         self.set_device()
-        
+
+        #MLflow tracking setup (optional)
+        if self.track_mlflow:
+            mlflow_path = f"{self.data_path()}/MLflow_output/"
+            os.makedirs(mlflow_path, exist_ok=True)
+            mlflow_uri = os.environ.get("MLFLOW_TRACKING_URI")
+            if not mlflow_uri:
+                warnings.warn("MLFLOW_TRACKING_URI not set. Tracking will default to MLflow_output directory", category=UserWarning)
+                mlflow.set_tracking_uri(f"file://{mlflow_path}")
+            mlflow.set_experiment(self.config)
+            mlflow.enable_system_metrics_logging()
+            mlflow.start_run(run_name=self.mlrun_name())
+            mlflow_run = mlflow.active_run()
+            print(f"Active MLflow run name: {mlflow_run.info.run_name}, run_id: {mlflow_run.info.run_id}")
+        else:
+            mlflow_run = None
+            print("MLFLOW_TRACKING_URI not set. Skipping MLflow tracking.")
+
+        #If MLflow tracking active, log important parameters
+        if mlflow_run:
+            mlflow.log_param("Model Name", self.model_name)
+            mlflow.log_param("Optimizer", self.optimizer)
+            mlflow.log_param("Epochs", self.epochs)
+            mlflow.log_param("Learning Rate", self.learning_rate)
+            mlflow.log_param("Batch Size", self.batch_size)
+            mlflow.log_param("Loss Function", self.loss_function)
+            mlflow.log_param("Betas", self.betas)
+            mlflow.log_param("Epsilon", self.eps)
+
         # Load config
         config = ConfigLoader.load_config(self.config)
 
@@ -410,4 +440,13 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
                 ran_epochs, 
                 self.epochs
             )
+
+        #End MLflow run
+        if mlflow_run:
+            try:
+                mlflow.end_run()
+                print("MLflow run ended.")
+            except Exception as e:
+                print(f"Error ending MLflow run: {e}")
+
         print("Training finished.")

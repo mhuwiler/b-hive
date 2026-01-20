@@ -47,6 +47,14 @@ class BaseTask(law.Task):
         # DATA_PATH is defined in setup.sh
         return os.path.join(os.environ["DATA_PATH"], *parts)
 
+    def data_path(self):
+        return os.environ["DATA_PATH"]
+
+    def mlrun_name(self, *path):
+        # Get string of parts file MLflow run naming 
+        parts = [str(p) for p in self.store_parts()[2:] + path]
+        return "_".join(parts)
+
     def local_target(self, *path, **kwargs):
         return law.LocalFileTarget(self.local_path(*path), **kwargs)
 
