@@ -4,6 +4,7 @@ from tasks.training import TrainingTask
 from tasks.parameter_mixins import (
     AttackDependency,
     DatasetDependency,
+    ValDatasetDependency,
     TestAttackDependency,
     TestDatasetDependency,
     TrainingDependency,
@@ -46,6 +47,7 @@ class InferenceTask(
     TrainingDependency,
     TestDatasetDependency,
     DatasetDependency,
+    ValDatasetDependency,
     BaseTask,
 ):
     def requires(self):
@@ -66,7 +68,7 @@ class InferenceTask(
             "process": self.local_target("process.npy"),
             "truth": self.local_target("truth.npy"),
             "kinematics": self.local_target("kinematics.npy"),
-            "inference_time": self.local_target("inference_time.npy"),
+            "inference_metrics": self.local_target("inference_metrics.npz"),
         }
 
     def run(self):
@@ -142,20 +144,23 @@ class InferenceTask(
             
         with open(weights_file, "r") as f:
             metadata = json.load(f)
-        
         chunk_sizes = np.array(metadata["chunk_size"])
-        if len(chunk_sizes) == 1:
+        
+        # back-compatibility
+        if chunk_sizes.ndim == 0:
             chunk_sizes = np.ones(len(files))*chunk_sizes
         
         expected_test_number_of_batches, N_inf_events = expected_batches(chunk_sizes, self.batch_size, self.n_threads, mode='test')
+
         test_data = datasetClass(
             files=files,
-            model=model,
+            model_classes=model.classes,
             config=config,
             data_type="inference",
             verbose=self.verbose,
             batch_size=self.batch_size,
             out_precision=self.testing_precision,
+            add_kwargs = model.get_dataset_kwargs(),
         )
         test_dataloader = DataLoader(
             test_data,
@@ -169,7 +174,7 @@ class InferenceTask(
         
         print("Start inference on", self.device)
 
-        predictions, truths, kinematics, processes, inference_time = model.predict_model(
+        predictions, truths, kinematics, processes, inference_metrics = model.predict_model(
             test_dataloader, self.output(), loss_function, self.device, attack=attack
         )
         

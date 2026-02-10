@@ -26,6 +26,22 @@ class DatasetDependency(object):
         return parts
 
 
+class ValDatasetDependency(object):
+    val_dataset_version = luigi.Parameter(
+        default=None,
+        description="A version of validation dataset (optional). As default part (train_val_split) of training dataset will be used.",
+    )
+    val_filelist = luigi.Parameter(
+        description="txt file with input root files",
+        significant=False,
+        default="",
+    )
+    val_precision = luigi.Parameter(
+        default="float32",
+        description="The precision of data for validation. Default: float32",
+    )
+    
+
 class TestDatasetDependency(object):
     test_dataset_version = luigi.Parameter(
         default="dataset_version_01",

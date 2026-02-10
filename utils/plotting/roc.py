@@ -90,12 +90,24 @@ def calculate_roc(truth, discriminator, veto, output_directory, dataset_key, nam
     return fpr, tpr, area
 
 
-def plot_losses(train_loss, test_loss, output_dir, ran_epochs, nepochs):
+def plot_losses(
+    train_loss, test_loss, output_dir, ran_epochs, nepochs,
+    use_iterations=False,
+    n_iters_per_save=None
+):
+
+    
     fig, ax = plt.subplots()
     ax.set_title("Losses")
+    if use_iterations:
+        ax.set_xlabel("Iterations")
+        x_vals = np.arange(1, len(train_loss) + 1) * n_iters_per_save
+    else:
+        ax.set_xlabel("Epochs")
+        x_vals = np.arange(1, len(train_loss) + 1)
     if train_loss is not None:
         ax.plot(
-            np.arange(1, nepochs + 1),
+            x_vals,
             train_loss,
             '-d',
             label="Train",
@@ -103,13 +115,12 @@ def plot_losses(train_loss, test_loss, output_dir, ran_epochs, nepochs):
         )
     if test_loss is not None:
         ax.plot(
-            np.arange(1, nepochs + 1),
+            x_vals,
             test_loss,
             '-s',
             label="Validation",
             color="orange",
         )
-    ax.set_xlabel("Epochs")
     ax.set_ylabel("Loss")
     ax.legend()
     ax.grid()
@@ -117,12 +128,22 @@ def plot_losses(train_loss, test_loss, output_dir, ran_epochs, nepochs):
     fig.savefig(os.path.join(output_dir, "loss.png"))
 
 
-def plot_accuracy(train_acc, test_acc, output_dir, ran_epochs, nepochs):
+def plot_accuracy(
+    train_acc, test_acc, output_dir, ran_epochs, nepochs,
+    use_iterations=False,
+    n_iters_per_save=None
+):
     fig, ax = plt.subplots()
+    if use_iterations:
+        ax.set_xlabel("Iterations")
+        x_vals = np.arange(1, len(train_acc) + 1)*n_iters_per_save
+    else:
+        ax.set_xlabel("Epochs")
+        x_vals = np.arange(1, len(train_acc) + 1)
     ax.set_title("Accuracy")
     if train_acc is not None:
         ax.plot(
-            np.arange(1, nepochs + 1),
+            x_vals,
             train_acc,
             '-d',
             label="Train",
@@ -130,13 +151,12 @@ def plot_accuracy(train_acc, test_acc, output_dir, ran_epochs, nepochs):
         )
     if test_acc is not None:
         ax.plot(
-            np.arange(1, nepochs + 1),
+            x_vals,
             test_acc,
             '-s',
             label="Validation",
             color="orange",
         )
-    ax.set_xlabel("Epochs")
     ax.set_ylabel("Accuracy")
     ax.legend()
     ax.grid()

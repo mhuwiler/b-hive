@@ -7,19 +7,21 @@ def SchedulerLoader(
     lr_decay_factor,
     optimizer,
     nepochs,
+    nsteps=None,
     dataloader = None
 ):
     
     match scheduler_name:
         
         case 'batch_cosine_warmup':
-            nsteps = dataloader.nits_expected * nepochs
+            if not nsteps:
+                nsteps = dataloader.nits_expected * nepochs
             scheduler = CosineAnnealingWarmupRestarts(
                 optimizer, 
                 first_cycle_steps=nsteps, 
                 max_lr = learning_rate, 
                 min_lr = learning_rate * lr_decay_factor, 
-                warmup_steps = int(nsteps*(1/nepochs))
+                warmup_steps = dataloader.nits_expected,
             )
             batch_lr = True
         
@@ -35,7 +37,8 @@ def SchedulerLoader(
             batch_lr = False
         
         case "batch_lin_decay":
-            nsteps = dataloader.nits_expected * nepochs
+            if not nsteps:
+                nsteps = dataloader.nits_expected * nepochs
             lr_epochs = max(1, int(nsteps * 0.3))
             lr_rate = lr_decay_factor ** (1.0 / lr_epochs)
             mil = list(range(nsteps - lr_epochs, nsteps))
@@ -45,6 +48,19 @@ def SchedulerLoader(
                 gamma = lr_rate
             )
             batch_lr = True
+
+        case "batch_exp_decay":
+            if not nsteps:
+                nsteps = dataloader.nits_expected * nepochs
+            lr_epochs = max(1, int(nsteps * 0.3))  # decay over last 30% of steps
+            lr_rate = lr_decay_factor ** (1.0 / lr_epochs)
+            scheduler = torch.optim.lr_scheduler.LambdaLR(
+                optimizer,
+                lr_lambda=lambda step: lr_rate ** max(0, step - (nsteps - lr_epochs))
+                if step >= (nsteps - lr_epochs) else 1.0
+            )
+            batch_lr = True
+
         
         case _:
             raise NotImplementedError

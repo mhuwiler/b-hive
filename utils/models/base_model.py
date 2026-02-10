@@ -111,6 +111,9 @@ class Classifier_base(nn.Module):
         feature_lengths = self.feature_edges[1:] - self.feature_edges[:-1]
         self.feature_lengths = torch.cat((self.feature_edges[:1], feature_lengths))
 
+    def get_dataset_kwargs(self):
+        return None
+
     def train_model(
         self,
         training_data,
@@ -311,7 +314,13 @@ class Classifier_base(nn.Module):
         np.save(output["truth"].path, truths)
         np.save(output["kinematics"].path, kinematics)
         np.save(output["process"].path, processes)
-        np.save(output["inference_time"].path, elapsed_column.elapsed_time)
+        np.savez(
+            output["inference_metrics"].path,
+            time=elapsed_column.elapsed_time,
+            loss=losses,
+            acc=accuracy,
+            allow_pickle=True,
+        )
         
         return predictions, truths, kinematics, processes, elapsed_column.elapsed_time
     
@@ -439,7 +448,7 @@ class Classifier_base(nn.Module):
         ) as progress:
             N = 0
             task = progress.add_task("Validation...", total=dataloader.nits_expected)
-            for (x, truth, w, process) in dataloader:
+            for b, (x, truth, w, p) in enumerate(dataloader):
 
                 x = x.float().to(device, non_blocking=True)
                 truth = truth.type(torch.LongTensor).to(device, non_blocking=True)
@@ -475,8 +484,8 @@ class Classifier_base(nn.Module):
                     task, advance=1, description=f"Validation... | Average loss: {losses/N:.4f} | Batch loss: {loss.item():.4f}"
                 )
                 progress.columns[-1].text_format = (
-                    f"{(N // dataloader.dataset.batch_size) / elapsed_column.elapsed_time:.2f} b/s | "
-                    f"{N // dataloader.dataset.batch_size}/~{dataloader.nits_expected} its"
+                    f"Speed: {(b + 1) / elapsed_column.elapsed_time:.2f} b/s | "
+                    f"{b + 1}/~{dataloader.nits_expected} its"
                 )
             progress.update(task, completed=dataloader.nits_expected)
         accuracy /= N
@@ -623,3 +632,193 @@ class Classifier_base(nn.Module):
         ylabels = ["light mis-id.", "c mis-id", "b mis-id.", "light mis-id.", "mis-id.", "gluons mis-id."]
 
         return discs, truths, vetos, labels, xlabels, ylabels
+
+    # train model for fixed amount of iterations instead of epoch
+    def train_model_iter(
+        self,
+        training_data,
+        validation_data,
+        directory,
+        loss_fn,
+        total_number_iterations,
+        N_iters_per_save,
+        attack=None,
+        optimizer=None,
+        scheduler=None,
+        batch_lr=False,
+        device=None,
+        nepochs=0,
+        best_loss_val = np.inf,
+        resume_epochs=0,
+        train_metrics=None,
+        validation_metrics=None,
+        terminal_plot=False,
+        torch_compile_mode=None,
+        **kwargs,
+    ):
+        global_b = 0
+        N_iters = 0
+        
+        if self.use_torch_compile:
+            self.compile_step = torch.compile(self.step, mode=torch_compile_mode)#, backend="aot_eager")
+            
+        scaler = torch.amp.GradScaler(device)
+        
+        if os.path.isfile(f'{directory}/train_time.npy') and os.path.isfile(f'{directory}/val_time.npy'):
+            train_time = np.load(f'{directory}/train_time.npy')
+            val_time   = np.load(f'{directory}/val_time.npy')
+        else:
+            expected_number = total_number_iterations//N_iters_per_save + 1
+            train_time, val_time = np.zeros(expected_number), np.zeros(expected_number)
+
+        nepochs = total_number_iterations // training_data.nits_expected + 1
+        for t in range(nepochs):
+            print("\nEpoch", t + 1, "of", nepochs, "\n")
+            #training_data.dataset.set_epoch(t)
+            training_data.dataset.shuffleFileList()  # Shuffle the file list as mini-batch training requires it for regularisation of a non-convex problem
+            verbose=True
+            self.train()
+            
+            print("entering traing loop")
+            
+            for b, (x, truth, w, p) in enumerate(training_data):
+
+                if global_b % N_iters_per_save == 0:
+                    losses = 0.0
+                    accuracy = 0.0
+                    elapsed_column = CustomTimeElapsedColumn()
+                    progress = Progress(
+                        TextColumn("{task.description}"),
+                        elapsed_column,
+                        BarColumn(bar_width=None),
+                        TaskProgressColumn(),
+                        TimeRemainingColumn(),
+                        TextColumn(f"0/{N_iters_per_save} its"),
+                        expand=True,
+                    )
+                    task = progress.add_task("Training...", total=N_iters_per_save)   
+                    progress.start()
+
+                
+                x = x.float().to(device, non_blocking=True)
+                truth = truth.type(torch.LongTensor).to(device, non_blocking=True)
+                w = w.float().to(device, non_blocking=True)
+
+                inpt, truth = self.get_inpt(x, truth=truth, loss_fn=loss_fn, attack=attack, device=device)
+                
+                if self.use_torch_compile:
+                    pred, loss = self.compile_step(inpt, truth, loss_fn, device=device, mixed_precision=self.mixed_precision)
+                else:
+                    pred, loss = self.step(inpt, truth, loss_fn, device=device, mixed_precision=self.mixed_precision)
+
+                if verbose:
+                    if torch.isnan(loss).any():
+                        print(b)
+                        print(loss)
+                        raise ValueError("Loss contains NaN values! Something's wrong with calculation, please check.")
+
+                optimizer.zero_grad(set_to_none=True)
+                
+                if self.mixed_precision:
+                    # Mixed-precision training
+                    scaler.scale(loss).backward()
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(self.parameters(), 1.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    # Standard precision training
+                    loss.backward()
+                    optimizer.step()
+                    
+                # Step the learning rate scheduler if applicable
+                if batch_lr and (scheduler is not None):
+                    scheduler.step()
+      
+                losses += loss.item()
+                accuracy += (
+                    (pred.argmax(1) == truth.to(device)).type(torch.float).mean().item()
+                )
+
+                curr_lr = optimizer.param_groups[0]['lr']
+                progress.update(
+                    task, advance=1, description=f"Training...   | Average loss: {losses/((global_b+1)-N_iters*N_iters_per_save):.4f} | Batch loss: {loss.item():.4f} | lr: {curr_lr:.5f}"
+                )
+                progress.columns[-1].text_format = f"Speed: {((global_b+1)-N_iters*N_iters_per_save)/(elapsed_column.elapsed_time + 0.01):.1f} b/s | {(global_b + 1) - N_iters*N_iters_per_save}/{N_iters_per_save} its"
+
+                if (global_b + 1) % N_iters_per_save == 0:
+                    progress.update(task, completed=N_iters_per_save)
+                    progress.stop()
+                    
+                    print(f'\nGlobal number = {(global_b+1)/N_iters_per_save}\n')
+                    
+                    accuracy /= N_iters_per_save
+                    losses /= N_iters_per_save
+                    print("  ", f"Average loss: {losses:.4f}")
+                    print("  ", f"Average accuracy: {float(100*accuracy):.4f}")
+
+                    loss_training, acc_training, train_time[N_iters] = losses, float(accuracy), elapsed_column.elapsed_time
+
+                    train_metrics["loss"].append(loss_training)
+                    train_metrics["acc"].append(acc_training)
+
+                    loss_validation, acc_validation, val_time[N_iters] = self.validate_model(
+                        validation_data, 
+                        loss_fn, 
+                        device,
+                        terminal_plot=terminal_plot
+                    )  
+
+                    validation_metrics["loss"].append(loss_validation)
+                    validation_metrics["acc"].append(acc_validation)
+        
+                    # Save the model state and other details
+                    checkpoint = {
+                        "epoch": t,
+                        "model_state_dict": self.state_dict(),
+                        "optimizer_state_dict": optimizer.state_dict(),
+                        "scheduler_state_dict": scheduler.state_dict(),
+                        "loss_train": loss_training,
+                        "acc_train": acc_training,
+                        "loss_val": loss_validation,
+                        "acc_val": acc_validation,
+                    }
+        
+                    # Save the current model
+                    torch.save(checkpoint, f"{directory}/model_{global_b+1}.pt")
+                    
+                    # Save the best model if current validation loss is lower
+                    if loss_validation < best_loss_val:
+                        best_loss_val = loss_validation
+                        torch.save(checkpoint, f"{directory}/best_model.pt")
+
+                    # Save time taken for training and validation
+                    np.save(f'{directory}/train_time.npy', train_time)
+                    np.save(f'{directory}/val_time.npy', val_time)
+        
+                    np.savez(
+                        f'{directory}/training_metrics',
+                        loss=train_metrics["loss"],
+                        acc=train_metrics["acc"],
+                        allow_pickle=True,
+                    )
+                    np.savez(
+                        f'{directory}/validation_metrics',
+                        loss=validation_metrics["loss"],
+                        acc=validation_metrics["acc"],
+                        allow_pickle=True,
+                    )
+                    if (global_b + 1) == total_number_iterations:
+                        break
+                    else:
+                        N_iters += 1
+ 
+                global_b += 1
+
+            if (global_b + 1) == total_number_iterations:
+                break
+                
+            if (not batch_lr) and (scheduler is not None):
+                scheduler.step()
+                
+        return train_metrics, validation_metrics

@@ -325,6 +325,10 @@ Next we can run a training via:
 law run TrainingTask --training-version tutorial_training_01 --dataset-version tutorial_01 --config hlt_run3 --model-name DeepJetHLT --epochs 1
 ```
 
+For large datasets where full epochs take too long, you can switch to **iteration-based training** by passing `--use-iterations`, together with `--total-iterations` (default: 100 000) to set the total number of training batches and `--n-iters-per-save` (default: 10 000) to control how often a checkpoint is saved.
+
+By default, the training dataset is split into training and validation sets (controlled by `--train-val-split`). If you want to use a **separately constructed validation dataset**, pass `--val-dataset-version` (pointing to a dataset previously created with `DatasetConstructorTask`) so that the full training dataset is used for training and the specified dataset is used for validation.
+
 I hope you are as excited as me to see the accuracy improve!
 
 Let's plot the final results:
