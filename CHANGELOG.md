@@ -10,8 +10,23 @@ All notable changes to the b-hive machine learning framework will be documented 
 - Automatically logs system metrics and model performance metrics with a default directory `MLflow_output` in the bhive output folder or at Vanderbilt's MLTF server if a token is exported.
 - See [`README.md`](README.md) for details on usage.
 
-#### Remark
-- Will potentially be moved to a decorator in future versions for cleaner implementation.
+## [1.1.2] - JetClass - 2026-01
+
+#### Added
+- **JetClass dataset**: Added code `Download_JetClass.py` to download [JetClass: A Large-Scale Dataset for Deep Learning in Jet Physics](https://zenodo.org/records/6619768).
+- **Config for JetClass**: New configuration file `config/jet_class.yml` following the decription in the article [ParticleTransformer](https://arxiv.org/abs/2202.03772).
+- **ParticleTransformer2_JetClass**: An adaptation of ParT_v2 to work with `jet_class` config.
+- **Validation dataset**: When needed the validation dataset could be explicitly specified by setting `--val_dataset_version`. Otherwise it will be constructed from `--train_dataset_version` applying `--train-val-split` ratio.
+- **Iterations**: Instead of running validation and saving the model each epoch, it can be done with custom frequency set as number of iterations (batches) proceed between saves. The feature is turned on by `--use-iterations True` and controlled by setting `--total-iterations` and `--n-iters-per-save`. Resuming training with this options is not yet implemented. To test the feature, run `tests/test_iterations.sh`.
+- **batch_exp_decay**: Added batch exponential decay option for the learning rate scheduler.
+- **One test to rule them all**: A grand test to run one-by-one all tests and report results: `tests/run_all_tests.sh`.
+- **Speed of training**: Added a metric of speed (batches per second) to the training progress bar to easily check the timing performance of model through training.
+
+#### Changed
+- **Inference metrics**: Instead of saving just inference time in `inference_time.npy` now time, loss, and accuracy are saved in `inference_metrics.npz`.
+- **datasetClass arguments**: `datasetClass` now accepts only `model_classes` instead of passing whole `model`. All required additional arguments can be passed as kwargs (see an example with the "PAIReD" model).
+- **Mixing of files**: Training files are now mixed before splitting in train and validation dataset. This may bring small volatility in final results but ensure robustness and convergence.
+
 
 ---
 

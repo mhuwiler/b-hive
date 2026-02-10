@@ -389,6 +389,22 @@ class InputProcess(nn.Module):
 
         return out
 
+
+class InputProcess_JC(nn.Module):
+    def __init__(self, cpf_dim, embed_dim, **kwargs):
+        super().__init__(**kwargs)
+
+        self.cpf_conv1 = InputConv(cpf_dim, embed_dim)
+        self.cpf_conv3 = InputConv(embed_dim * 1, embed_dim)
+
+    def forward(self, cpf):
+    
+        cpf = self.cpf_conv1(cpf, cpf, skip=False)
+        cpf = self.cpf_conv3(cpf, cpf, skip=True)
+
+        return cpf
+
+
 class AttentionPooling(nn.Module):
     def __init__(self, **kwargs):
         super(AttentionPooling, self).__init__(**kwargs)
@@ -746,3 +762,103 @@ class ParticleTransformer2(Classifier_base):
             output = torch.softmax(output, dim=1)
 
         return output
+
+
+class ParticleTransformer2_JetClass(Classifier_base):
+    
+    classes = {
+        "QCD": ["label_QCD"],
+        "Hbb": ["label_Hbb"],
+        "Hcc": ["label_Hcc"],
+        "Hgg": ["label_Hgg"],
+        "H4q": ["label_H4q"],
+        "Hqql": ["label_Hqql"],
+        "Zqq": ["label_Zqq"],
+        "Wqq": ["label_Wqq"],
+        "Tbqq": ["label_Tbqq"],
+        "Tbl": ["label_Tbl"]
+    }   
+
+    def __init__(
+        self,
+        config,
+        num_classes=10,
+        num_enc=8,
+        num_head=8,
+        embed_dim=128,
+        for_inference=False,
+        build_4v=False,
+        swiglu=True,
+        **kwargs
+    ):        
+        super().__init__(config, **kwargs)
+
+        self.for_inference = for_inference
+        self.build_4v = build_4v
+        self.num_enc_layers = num_enc
+        self.num_head = num_head
+        self.dtype = torch.float16
+
+        _, cpf_dim, _, _, _ = self.all_model_features_length()
+        
+        cpf_dim = cpf_dim - 4
+        #npf_dim = npf_dim - 4
+        #vtx_dim = vtx_dim - 4
+
+        self.InputProcess = InputProcess_JC(cpf_dim, embed_dim)
+        self.Linear = nn.Linear(embed_dim, num_classes)
+
+        self.pair_embed = PairEmbed(4, [3*num_head,]*2 + [num_head], for_onnx=for_inference)
+        self.cls_norm = RMSNorm(embed_dim)
+
+        EncoderLayer = HF_TransformerEncoderLayer(
+            d_model=embed_dim, nhead=num_head, dropout=0.1, swiglu=swiglu,
+        )
+        self.Encoder = HF_TransformerEncoder(EncoderLayer, num_layers=num_enc)
+
+        self.CLS_EncoderLayer1 = CLS_TransformerEncoderLayer(
+            d_model=embed_dim, nhead=num_head, dropout=0.1, swiglu=swiglu,
+        )
+        if self.num_enc_layers > 3:
+            self.CLS_EncoderLayer2 = CLS_TransformerEncoderLayer(
+                d_model=embed_dim, nhead=num_head, dropout=0.1, swiglu=swiglu,
+            )
+
+        self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim), requires_grad=True)
+        trunc_normal_(self.cls_token, std=0.02)
+    
+    def forward(self, inpt):
+
+        global_features, cpf_features = inpt[0], inpt[1]
+        cpf = cpf_features[:, :, :-4]
+        cpf_4v = cpf_features[:, :, -4:]
+
+        padding_mask = cpf_4v[:, :, :1]
+        padding_mask = torch.eq(padding_mask[:, :, 0], 0.0)
+        pad = (padding_mask.unsqueeze(1) + padding_mask.unsqueeze(2)).to(cpf.dtype) * torch.finfo(self.dtype).min
+
+        if self.build_4v:
+            cpf_4v = build_E_p(cpf_4v)
+
+        enc = self.InputProcess(cpf)
+
+        lorentz_vectors = cpf_4v
+        v = lorentz_vectors.transpose(1, 2)
+        attn_mask = self.pair_embed(v)
+        attn_mask = attn_mask + pad.unsqueeze(dim=1)
+
+        enc = self.Encoder(enc, attn_mask.reshape(-1, v.size(-1), v.size(-1)), padding_mask)
+
+        cls_tokens = self.cls_token.expand(enc.size(0), 1, -1)
+        cls_tokens = self.CLS_EncoderLayer1(cls_tokens, enc, padding_mask)
+        if self.num_enc_layers > 3:
+            cls_tokens = self.CLS_EncoderLayer2(cls_tokens, enc, padding_mask)
+        
+        x = torch.squeeze(cls_tokens, dim=1)
+        
+        output = self.Linear(self.cls_norm(x))
+        if self.for_inference:
+            output = torch.softmax(output, dim=1)
+
+        return output
+

@@ -13,7 +13,7 @@ class NumpyDataset(IterableDataset):
     def __init__(
         self,
         files,
-        model,
+        model_classes,
         config,
         data_type="training",
         weighted_sampling=False,
@@ -42,7 +42,7 @@ class NumpyDataset(IterableDataset):
         )
 
         self.device = device
-        self.model = model
+        self.model_classes = model_classes
 
         self.rec_funs = {}
         for feat in ['global_features', 'cpf_candidates', 'npf_candidates', 'vtx_features', 'lt_candidates']:
@@ -116,7 +116,7 @@ class NumpyDataset(IterableDataset):
                 # truth from all truths to classes
                 truths = np.ones(len(_truths))
                 # this is not nice at all but here we are...
-                for index, (name, flavours) in enumerate(self.model.classes.items()):
+                for index, (name, flavours) in enumerate(self.model_classes.items()):
                     for flav in flavours:
                         truths[_truths[flav]] = index
                 truths = truths[mask]

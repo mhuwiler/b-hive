@@ -708,7 +708,15 @@ class LZ4PAIReDTagger(Classifier_base):
         "cpf_candidates": ["part_puppiweight", "part_charge"],
         "vtx_features":   ["sv_charge", "sv_ndof", "sv_ntracks"],
     }
-    
+
+    def get_dataset_kwargs(self):
+        return {
+            'cpf_candidates': self.cpf_candidates,
+            'cpf_vectors': self.cpf_vectors,
+            'sv_features': self.sv_features,
+            'sv_vectors': self.sv_vectors,
+        }
+
     #@profile
     def __init__(
         self,

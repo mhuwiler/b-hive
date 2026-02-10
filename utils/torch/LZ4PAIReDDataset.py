@@ -13,13 +13,14 @@ class LZ4PAIReDDataset(IterableDataset):
     def __init__(
         self,
         files,
-        model,
+        model_classes,
         config,
         data_type="training",
         weighted_sampling=False,
         device="cpu",
         verbose=0,
         batch_size=512,
+        add_kwargs=None,
         **kwargs
     ):
         self.verbose = verbose
@@ -39,11 +40,11 @@ class LZ4PAIReDDataset(IterableDataset):
         self.batch_size = batch_size
         self.num_ele = 0
 
-        for list_truth in model.classes:
-            self.num_ele += len(model.classes[list_truth])
+        for list_truth in model_classes:
+            self.num_ele += len(model_classes[list_truth])
 
         self.device = device
-        self.model = model
+        self.model_classes = model_classes
         self.config = config
 
         self.input_dims = [
@@ -62,6 +63,12 @@ class LZ4PAIReDDataset(IterableDataset):
         feature_edges = torch.Tensor(feature_edges).int()    
         feature_lengths = feature_edges[1:] - feature_edges[:-1]
         self.feature_lengths = torch.cat((feature_edges[:1], feature_lengths))
+
+        if add_kwargs:
+            self.cpf_candidates = add_kwargs['cpf_candidates']
+            self.cpf_vectors = add_kwargs['cpf_vectors']
+            self.sv_features = add_kwargs['sv_features']
+            self.sv_vectors = add_kwargs['sv_vectors']
 
     #@profile
     #def __len__(self):
@@ -124,7 +131,7 @@ class LZ4PAIReDDataset(IterableDataset):
             truths = np.zeros(s.shape[0])
             labels = s[:,-(self.num_ele+1):-1]
             idx = 0
-            for index, (name, flavours) in enumerate(self.model.classes.items()):
+            for index, (name, flavours) in enumerate(self.model_classes.items()):
                 for flav in flavours:
                     truths[labels[:,idx] == 1] = index
                     idx += 1
@@ -207,7 +214,7 @@ class LZ4PAIReDDataset(IterableDataset):
 
             # Add new features to cpf
             cpf_features_to_add_array = np.stack(
-                [cpf_features_to_add[key] for key in cpf_features_to_add if key in self.model.cpf_candidates], axis=2
+                [cpf_features_to_add[key] for key in cpf_features_to_add if key in self.cpf_candidates], axis=2
             )
             cpf = np.concatenate([cpf, cpf_features_to_add_array], axis=2)
         
@@ -237,10 +244,10 @@ class LZ4PAIReDDataset(IterableDataset):
 
             # create vectors with axes (length, candidates, 4 (px, py, pz, energy))
             cpf_vectors = np.stack(
-                [cpf_arr[coordinate] for coordinate in self.model.cpf_vectors], axis=2
+                [cpf_arr[coordinate] for coordinate in self.cpf_vectors], axis=2
             )
             sv_vectors = np.stack(
-                [sv_features_to_add[coordinate] for coordinate in self.model.sv_vectors] , axis=2
+                [sv_features_to_add[coordinate] for coordinate in self.sv_vectors] , axis=2
             )
             cpf_features_full = self.config['cpf_candidates'].copy()
             cpf_features_full.extend(custom_cpf_features)
@@ -252,8 +259,8 @@ class LZ4PAIReDDataset(IterableDataset):
             vtx_feature_indices = {name: idx for idx, name in enumerate(vtx_feature_full)}
             
             # Get indices of desired features based on the model
-            desired_cpf_indices = [cpf_feature_indices[name] for name in self.model.cpf_candidates]
-            desired_vtx_indices = [vtx_feature_indices[name] for name in self.model.sv_features]
+            desired_cpf_indices = [cpf_feature_indices[name] for name in self.cpf_candidates]
+            desired_vtx_indices = [vtx_feature_indices[name] for name in self.sv_features]
             
             # Select desired features from cpf and vtx arrays
             cpf_selected = cpf[:, :, desired_cpf_indices]

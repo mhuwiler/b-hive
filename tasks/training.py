@@ -3,6 +3,7 @@ import luigi
 import os
 import subprocess
 import json
+import random
 import torch
 import lz4.frame
 from torch.utils.data import DataLoader
@@ -16,6 +17,7 @@ from tasks.dataset import DatasetConstructorTask
 from tasks.parameter_mixins import (
     AttackDependency,
     DatasetDependency,
+    ValDatasetDependency,
     TrainingDependency,
 )
 from utils.config.config_loader import ConfigLoader
@@ -107,7 +109,7 @@ def load_resume_training(model, path, device, output, optimizer=None, scheduler=
     return model, optimizer, scheduler, ran_epochs, train_metrics, validation_metrics, best_loss_val
 
 
-class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, BaseTask):
+class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValDatasetDependency, BaseTask):
     loss_weighting = luigi.BoolParameter(
         False,
         description="Whether to weight the loss or use weighted sampling from the dataset (default).",
@@ -130,23 +132,52 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
 
     train_val_split = luigi.FloatParameter(
         default=0.85,
-        description="The ratio to divide dataset for train/validation. Default: 0.85"
+        description="The ratio to divide dataset for train/validation. Default: 0.85."
     )
 
     n_train_files = luigi.IntParameter(
         default=-1,
-        description="The number of train files to use. Default: -1 (all)"
+        description="The number of train files to use. Default: -1 (all)."
+    )
+    use_iterations = luigi.BoolParameter(
+        False,
+        description="Use iteration-based training instead of epoch-based. Useful for large datasets where epochs take too long. Default: False (use epochs).",
+    )
+    total_iterations = luigi.IntParameter(
+        default=100000,
+        description="Total number of training iterations (batches) to run. Only used when use_iterations=True. Default: 100 000."
+    )
+    n_iters_per_save = luigi.IntParameter(
+        default=10000,
+        description="Save model checkpoint every N iterations. Only used when use_iterations=True. Default: 10 000."
     )
     
     def requires(self):
-        return DatasetConstructorTask.req(self)
+        req = {
+            "dataset": DatasetConstructorTask.req(
+                self,
+                dataset_version=self.dataset_version,
+                filelist=self.filelist,
+            ),
+        }
+        if self.val_dataset_version:
+            req["val_dataset"] = DatasetConstructorTask.req(
+                self,
+                dataset_version=self.val_dataset_version,
+                filelist=self.val_filelist,
+            )
+        return req
 
     def output(self):
+        if self.use_iterations:
+            index = self.total_iterations
+        else:
+            index = self.epochs-1 + self.extend_training
         return {
             "training_metrics": self.local_target("training_metrics.npz"),
             "validation_metrics": self.local_target("validation_metrics.npz"),
             "model": (
-                self.local_target(f"model_{self.epochs-1 + self.extend_training}.pt")
+                self.local_target(f"model_{index}.pt")
                 if issubclass(
                     type(
                         BTaggingModels(
@@ -210,24 +241,39 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
         # Load files
         os.makedirs(self.local_path(), exist_ok=True)
         print("Loading Dataset")
-        files = self.input()["file_list"].load().split("\n")
+        files = self.input()["dataset"]["file_list"].load().split("\n")
         if not os.path.exists(files[-1]):
             files = files[:-1]
 
-        # Split into train/val sets
-        assert (self.train_val_split <= 1) and (self.train_val_split >= 0), "train_val_split should be between 0 and 1!"
-        n_train = max((1, int(len(files) * self.train_val_split)))  # has at least one training file
-        n_val   = len(files) - n_train
-        validation_files = files[-n_val:]
-        if self.n_train_files != -1:
-            n_train = self.n_train_files
-            print(f'Restricted to {self.n_train_files} from {n_train} training files manualy!')
-        training_files = files[:n_train]
+        # Mix input files, but remember indices for metadata (chunks/weigths) loading
+        indices = list(range(len(files)))
+        random.shuffle(indices)
+        files  = [files[i] for i in indices]
         
-        if n_train == len(files):
-            print("\nWARNING!")
-            print("No validation files found. Please check your dataset. Most likely you only have one file!")
-            print("Using the training file for validation\n")
+        # If available load validation files
+        if self.val_dataset_version:
+            training_files = files
+            if self.n_train_files != -1:
+                print(f'Restricted to {self.n_train_files} from {len(files)} training files manualy!')
+                training_files = files[:self.n_train_files]
+            validation_files = self.input()["val_dataset"]["file_list"].load().split("\n")
+            if not os.path.exists(validation_files[-1]):
+                validation_files = validation_files[:-1]
+        else:
+            # Split into train/val sets if one dataset for train/val
+            assert (self.train_val_split <= 1) and (self.train_val_split >= 0), "train_val_split should be between 0 and 1!"
+            n_train = max((1, int(len(files) * self.train_val_split)))  # has at least one training file
+            n_val   = len(files) - n_train
+            validation_files = files[-n_val:]
+            if self.n_train_files != -1:
+                print(f'Restricted to {self.n_train_files} from {n_train} training files manualy!')
+                n_train = self.n_train_files
+            training_files = files[:n_train]
+            if n_train == len(files):
+                print("\nWARNING!")
+                print("No validation files found. Please check your dataset. Most likely you only have one file!")
+                print("Using the training file for validation\n")
+                
         if not (isinstance(training_files, list)):
             training_files = [training_files]
         if not (isinstance(validation_files, list)):
@@ -251,7 +297,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
             optimizer = model.optimizer
 
         # Reweighing
-        with open(self.input()["weights"].path, "r") as f:
+        with open(self.input()["dataset"]["weights"].path, "r") as f:
             metadata = json.load(f)
         chunk_sizes  = np.array(metadata["chunk_size"])
         sum_weights  = np.array(metadata["sum_weight"])
@@ -260,25 +306,43 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
         if len(chunk_sizes) == 1:
             chunk_sizes = np.ones(len(training_files))*chunk_sizes
         print(f"chunk_sizes: {chunk_sizes}")
-        
+
+        # Use indices to connect mixed files with metadata
+        chunk_sizes  = chunk_sizes[indices]
+        sum_weights  = sum_weights[indices]
+
+        # Load or split metadata for validation dataset
+        if self.val_dataset_version:
+            with open(self.input()["val_dataset"]["weights"].path, "r") as f:
+                metadata = json.load(f)
+            chunk_sizes_val  = np.array(metadata["chunk_size"])
+            sum_weights_val  = np.array(metadata["sum_weight"])
+            chunk_sizes_train, sum_weights_train = chunk_sizes, sum_weights
+            if self.n_train_files != -1:
+                chunk_sizes_train = chunk_sizes_train[:self.n_train_files]
+                sum_weights_train = sum_weights_train[:self.n_train_files]
+        else:
+            chunk_sizes_train, chunk_sizes_val = chunk_sizes[:n_train], chunk_sizes[-n_val:]
+            sum_weights_train, sum_weights_val = sum_weights[:n_train], sum_weights[-n_val:]
+
         if self.loss_weighting:
             print("Using loss weighting")
             class_weights = compute_class_weights(
                 classes = model.classes,
                 truths  = config["truths"],
-                histogram_path = self.input()["histogram"].path,
+                histogram_path = self.input()["dataset"]["histogram"].path,
                 dtype = np.float32,#self.training_precision,
                 device = self.device,
             )
-            expected_train_number_of_batches, N_train_events = expected_batches(chunk_sizes[:n_train], self.batch_size, self.n_threads, mode='training')
-            expected_val_number_of_batches, N_val_events     = expected_batches(chunk_sizes[-n_val:],  self.batch_size, self.n_threads, mode='validation')
+            expected_train_number_of_batches, N_train_events = expected_batches(chunk_sizes_train, self.batch_size, self.n_threads, mode='training')
+            expected_val_number_of_batches, N_val_events = expected_batches(chunk_sizes_val,   self.batch_size, self.n_threads, mode='validation')
             rw = ""
     
         else:
             print("Using weighted sampling")
             class_weights = None
-            expected_train_number_of_batches, N_train_events = expected_batches(sum_weights[:n_train], self.batch_size, self.n_threads, mode='training')
-            expected_val_number_of_batches, N_val_events     = expected_batches(sum_weights[-n_val:],  self.batch_size, self.n_threads, mode='validation')
+            expected_train_number_of_batches, N_train_events = expected_batches(sum_weights_train, self.batch_size, self.n_threads, mode='training')
+            expected_val_number_of_batches, N_val_events = expected_batches(sum_weights_val,   self.batch_size, self.n_threads, mode='validation')
             rw = ' (after reweighing)'
         print(f'Estimated number of jets/events in training{rw}:   {N_train_events:,}')
         print(f'Estimated number of jets/events in validation{rw}: {N_val_events:,}')
@@ -288,10 +352,10 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
         
         # Pick attack
         print(rf"Applying {self.attack} attack (attack_magnitude={self.attack_magnitude}, n_iterations={self.attack_iterations}, attack_uncertainty={self.attack_uncertainty}).")
-        epsilon_dir = self.input()["file_list"].path.strip("processed_files.txt") + "epsilons/"
+        epsilon_dir = self.input()["dataset"]["file_list"].path.strip("processed_files.txt") + "epsilons/"
 
         feature_keys = []
-        for name_fts in ['global_features', 'cpf_candidates', 'npf_candidates', 'vtx_features']:
+        for name_fts in ['global_features', 'cpf_candidates', 'npf_candidates', 'vtx_features', 'lt_candidates']:
             if hasattr(model, name_fts):
                 feature_keys.append(getattr(model, name_fts))
             else:
@@ -318,11 +382,11 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
         
         print("Dataset construction")
         datasetClass = DatasetLoader(config["dataset"])
-        
+
         # Define the training and validation datasets
         training_data = datasetClass(
             files=training_files,
-            model=model,
+            model_classes=model.classes,
             config=config,
             data_type="training",
             weighted_sampling=not (self.loss_weighting),
@@ -330,11 +394,12 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
             verbose=self.verbose,
             batch_size=self.batch_size,
             out_precision=self.training_precision,
+            add_kwargs = model.get_dataset_kwargs()
         )
         
         validation_data = datasetClass(
             files=validation_files,
-            model=model,
+            model_classes=model.classes,
             config=config,
             data_type="validation",
             weighted_sampling=not (self.loss_weighting),
@@ -342,6 +407,8 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
             verbose=self.verbose,
             batch_size=self.batch_size,
             out_precision=self.training_precision,
+            add_kwargs = model.get_dataset_kwargs()
+
         )
 
         # Define the corresponding dataloaders
@@ -371,6 +438,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
             self.lr_decay_factor,
             optimizer, 
             self.epochs, 
+            nsteps=self.total_iterations if self.use_iterations else None,
             dataloader = training_dataloader
         )
         loss_function = LossFunctionLoader(self.loss_function, class_weights=class_weights)
@@ -403,26 +471,46 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
         
         # Training
         print("Start training on " + self.device)
-        train_metrics, validation_metrics = model.train_model(
-            training_dataloader,
-            validation_dataloader,
-            self.local_path(),
-            loss_function,
-            device=self.device,
-            attack=attack,
-            optimizer=optimizer,
-            scheduler=scheduler,
-            batch_lr=batch_lr,
-            best_loss_val=best_loss_val,
-            nepochs=self.epochs,
-            resume_epochs=ran_epochs,
-            train_metrics=train_metrics,
-            validation_metrics=validation_metrics,
-            terminal_plot = self.terminal_plot,
-            torch_compile_mode = self.torch_compile_mode,
-            #attack_magnitude=self.attack_magnitude,
-            #attack_iterations=self.attack_iterations,
-        )
+        if not self.use_iterations:
+            train_metrics, validation_metrics = model.train_model(
+                training_dataloader,
+                validation_dataloader,
+                self.local_path(),
+                loss_function,
+                device=self.device,
+                attack=attack,
+                optimizer=optimizer,
+                scheduler=scheduler,
+                batch_lr=batch_lr,
+                best_loss_val=best_loss_val,
+                nepochs=self.epochs,
+                resume_epochs=ran_epochs,
+                train_metrics=train_metrics,
+                validation_metrics=validation_metrics,
+                terminal_plot = self.terminal_plot,
+                torch_compile_mode = self.torch_compile_mode,
+            )
+        else:
+            train_metrics, validation_metrics = model.train_model_iter(
+                training_dataloader,
+                validation_dataloader,
+                self.local_path(),
+                loss_function,
+                self.total_iterations,
+                self.n_iters_per_save,
+                device=self.device,
+                attack=attack,
+                optimizer=optimizer,
+                scheduler=scheduler,
+                batch_lr=batch_lr,
+                best_loss_val=best_loss_val,
+                nepochs=self.epochs,
+                resume_epochs=ran_epochs,
+                train_metrics=train_metrics,
+                validation_metrics=validation_metrics,
+                terminal_plot = self.terminal_plot,
+                torch_compile_mode = self.torch_compile_mode,
+            )
         
         if 'loss' in train_metrics.keys():
             plot_losses(
@@ -430,7 +518,9 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
                 validation_metrics['loss'], 
                 self.local_path(), 
                 ran_epochs, 
-                self.epochs
+                self.epochs,
+                use_iterations=self.use_iterations,
+                n_iters_per_save=self.n_iters_per_save
             )
         if 'acc' in train_metrics.keys():
             plot_accuracy(
@@ -438,7 +528,9 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, Base
                 validation_metrics['acc'], 
                 self.local_path(), 
                 ran_epochs, 
-                self.epochs
+                self.epochs,
+                use_iterations=self.use_iterations,
+                n_iters_per_save=self.n_iters_per_save
             )
 
         #End MLflow run

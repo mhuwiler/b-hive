@@ -11,7 +11,7 @@ class LZ4Dataset(IterableDataset):
     def __init__(
         self,
         files,
-        model,
+        model_classes,
         config,
         data_type="training",
         weighted_sampling=False,
@@ -38,9 +38,9 @@ class LZ4Dataset(IterableDataset):
         self.weighted_sampling = weighted_sampling
         self.process_weights = process_weights
         self.device = device
-        self.model = model
+        self.model_classes = model_classes
         self.config_truths = list(config['truths'])
-        self.num_truth = len(model.classes.keys())
+        self.num_truth = len(model_classes.keys())
         self.num_ele = len(self.config_truths)
         self.process_weights = (
             [config["process_weights"][p] for p in config["processes"]]
@@ -93,7 +93,7 @@ class LZ4Dataset(IterableDataset):
 
             truths = np.zeros(s.shape[0])
             labels = s[:,-(self.num_ele+1):-1]
-            for index, (name, flavours) in enumerate(self.model.classes.items()):
+            for index, (name, flavours) in enumerate(self.model_classes.items()):
                 for flav in flavours:
                     idx = self.config_truths.index(flav)
                     truths[labels[:,idx] == 1] = index

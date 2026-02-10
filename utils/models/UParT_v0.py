@@ -1106,6 +1106,7 @@ class UParT_v0(Classifier_base):
             progress.update(task, completed=dataloader.nits_expected)
             
         accuracy /= N
+        losses /= N
         print("  ", f"Average loss: {losses/(b+1):.4f}")
         print("  ", f"Average loss (cat): {losses_cat/(b+1):.4f}")
         print("  ", f"Average loss (reg): {losses_reg/(b+1):.4f}")
@@ -1122,6 +1123,12 @@ class UParT_v0(Classifier_base):
         np.save(output["truth"].path, truths)
         np.save(output["kinematics"].path, kinematics)
         np.save(output["process"].path, processes)
-        np.save(output["inference_time"].path, elapsed_column.elapsed_time)
+        np.savez(
+            output["inference_metrics"].path,
+            time=elapsed_column.elapsed_time,
+            loss=losses,
+            acc=accuracy,
+            allow_pickle=True,
+        )
         
         return predictions, truths, kinematics, processes, elapsed_column.elapsed_time
