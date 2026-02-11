@@ -117,7 +117,11 @@ class TrainingDependency(object):
         default=False,
         description="Track system metrics, training parameters, and model metrics with MLFlow. Default: False",
     )
-    
+    gradient_accumulation_steps = luigi.IntParameter(
+        default=1,
+        description="The number of steps to accumulate gradients before updating the model. Default: 1",
+    )
+
     def store_parts(self):
         parts = super().store_parts()
 

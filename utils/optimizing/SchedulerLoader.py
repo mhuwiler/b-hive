@@ -8,6 +8,7 @@ def SchedulerLoader(
     optimizer,
     nepochs,
     nsteps=None,
+    gradient_accumulation_steps = 1,
     dataloader = None
 ):
     
@@ -15,7 +16,9 @@ def SchedulerLoader(
         
         case 'batch_cosine_warmup':
             if not nsteps:
-                nsteps = dataloader.nits_expected * nepochs
+                nsteps = (dataloader.nits_expected // gradient_accumulation_steps) * nepochs
+            else:
+                nsteps = nsteps // gradient_accumulation_steps
             scheduler = CosineAnnealingWarmupRestarts(
                 optimizer, 
                 first_cycle_steps=nsteps, 
@@ -38,7 +41,9 @@ def SchedulerLoader(
         
         case "batch_lin_decay":
             if not nsteps:
-                nsteps = dataloader.nits_expected * nepochs
+                nsteps = (dataloader.nits_expected // gradient_accumulation_steps) * nepochs
+            else:
+                nsteps = nsteps // gradient_accumulation_steps
             lr_epochs = max(1, int(nsteps * 0.3))
             lr_rate = lr_decay_factor ** (1.0 / lr_epochs)
             mil = list(range(nsteps - lr_epochs, nsteps))
@@ -51,7 +56,9 @@ def SchedulerLoader(
 
         case "batch_exp_decay":
             if not nsteps:
-                nsteps = dataloader.nits_expected * nepochs
+                nsteps = (dataloader.nits_expected // gradient_accumulation_steps) * nepochs
+            else:
+                nsteps = nsteps // gradient_accumulation_steps
             lr_epochs = max(1, int(nsteps * 0.3))  # decay over last 30% of steps
             lr_rate = lr_decay_factor ** (1.0 / lr_epochs)
             scheduler = torch.optim.lr_scheduler.LambdaLR(

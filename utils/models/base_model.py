@@ -133,6 +133,7 @@ class Classifier_base(nn.Module):
         terminal_plot=False,
         torch_compile_mode=None,
         keep_all_epochs_models=True,
+        gradient_accumulation_steps=1,
         **kwargs,
     ):
         #Nested MLflow tracking setup
@@ -168,6 +169,7 @@ class Classifier_base(nn.Module):
                 attack=attack,
                 scaler=scaler,
                 device=device,
+                gradient_accumulation_steps=gradient_accumulation_steps,
             )
             train_metrics["loss"].append(loss_training)
             train_metrics["acc"].append(acc_training)
@@ -348,6 +350,7 @@ class Classifier_base(nn.Module):
         scaler=None,
         device="cpu",
         verbose=True,
+        gradient_accumulation_steps=1,
     ):
         losses = 0.0
         accuracy = 0.0
@@ -367,6 +370,8 @@ class Classifier_base(nn.Module):
             N = 0
             task = progress.add_task("Training...", total=dataloader.nits_expected)
             print("entering traing loop")
+            optimizer.zero_grad(set_to_none=True)
+            
             for b, (x, truth, w, p) in enumerate(dataloader):
 
                 x = x.float().to(device, non_blocking=True)
@@ -384,34 +389,57 @@ class Classifier_base(nn.Module):
                     if torch.isnan(loss).any():
                         raise ValueError("Loss contains NaN values! Something's wrong with calculation, please check.")
 
-                optimizer.zero_grad(set_to_none=True)
+                # Save unscaled loss for reporting
+                raw_loss = loss.item()
+                
+                # Normalize loss by gradient accumulation steps
+                loss = loss / gradient_accumulation_steps
                 
                 if self.mixed_precision:
                     # Mixed-precision training
                     scaler.scale(loss).backward()
-                    scaler.unscale_(optimizer)
-                    torch.nn.utils.clip_grad_norm_(self.parameters(), 1.0)
-                    scaler.step(optimizer)
-                    scaler.update()
                 else:
                     # Standard precision training
                     loss.backward()
-                    optimizer.step()
+                
+                # Only update weights and zero gradients every gradient_accumulation_steps
+                if (b + 1) % gradient_accumulation_steps == 0:
+                    if self.mixed_precision:
+                        scaler.unscale_(optimizer)
+                        torch.nn.utils.clip_grad_norm_(self.parameters(), 1.0)
+                        scaler.step(optimizer)
+                        scaler.update()
+                    else:
+                        optimizer.step()
                     
-                # Step the learning rate scheduler if applicable
-                if batch_lr and (scheduler is not None):
-                    scheduler.step()
-      
-                losses += loss.item()
+                    optimizer.zero_grad(set_to_none=True)
+                    
+                    # Step the learning rate scheduler if applicable
+                    if batch_lr and (scheduler is not None):
+                        scheduler.step()
+     
+                losses += raw_loss
                 accuracy += (
                     (pred.argmax(1) == truth.to(device)).type(torch.float).mean().item()
                 )
 
                 curr_lr = optimizer.param_groups[0]['lr']
                 progress.update(
-                    task, advance=1, description=f"Training...   | Average loss: {losses/(b+1):.4f} | Batch loss: {loss.item():.4f} | lr: {curr_lr:.5f}"
+                    task, advance=1, description=f"Training...   | Average loss: {losses/(b+1):.4f} | Batch loss: {raw_loss:.4f} | lr: {curr_lr:.5f}"
                 )
                 progress.columns[-1].text_format = f"Speed: {(b + 1)/elapsed_column.elapsed_time:.1f} b/s | {b + 1}/~{dataloader.nits_expected} its"
+            
+            # Handle remaining accumulated gradients (tail batches)
+            if (b + 1) % gradient_accumulation_steps != 0:
+                if self.mixed_precision:
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(self.parameters(), 1.0)
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
+            
             progress.update(task, completed=dataloader.nits_expected)
 
             if (not batch_lr) and (scheduler is not None):
@@ -660,6 +688,7 @@ class Classifier_base(nn.Module):
         terminal_plot=False,
         torch_compile_mode=None,
         keep_all_epochs_models=True,
+        gradient_accumulation_steps=1,
         **kwargs,
     ):
         global_b = 0

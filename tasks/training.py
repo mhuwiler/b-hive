@@ -438,6 +438,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             optimizer, 
             self.epochs, 
             nsteps=self.total_iterations if self.use_iterations else None,
+            gradient_accumulation_steps = self.gradient_accumulation_steps,
             dataloader = training_dataloader
         )
         loss_function = LossFunctionLoader(self.loss_function, class_weights=class_weights)
@@ -489,6 +490,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
                 terminal_plot = self.terminal_plot,
                 torch_compile_mode = self.torch_compile_mode,
                 keep_all_epochs_models = self.keep_all_epochs_models,
+                gradient_accumulation_steps=self.gradient_accumulation_steps,
             )
         else:
             train_metrics, validation_metrics = model.train_model_iter(
@@ -511,6 +513,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
                 terminal_plot = self.terminal_plot,
                 torch_compile_mode = self.torch_compile_mode,
                 keep_all_epochs_models = self.keep_all_epochs_models,
+                gradient_accumulation_steps=self.gradient_accumulation_steps,
             )
         
         if 'loss' in train_metrics.keys():

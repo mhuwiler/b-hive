@@ -71,7 +71,8 @@ time law run ROCCurveTask \
         --lr-scheduler epoch_lin_decay \
         --lr-decay-factor 0.1 \
         --optimizer Adam \
-        --mixed-precision False
+        --mixed-precision False \
+        --gradient-accumulation-steps 2
 
 printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
 printf "+         Test 2:  part_fp16_run3 + DeepJet + batch_cosine_warmup + AdamW + attacks (pgd)                                       +\n"
