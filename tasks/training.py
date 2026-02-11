@@ -114,27 +114,26 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         False,
         description="Whether to weight the loss or use weighted sampling from the dataset (default).",
     )
-
     resume_training = luigi.BoolParameter(
         False,
         description="Whether to resume the training if it already ran partially and failed. Set this to true if you want to resume.",
     )
-    
     resume_epoch = luigi.IntParameter(
         False,
         description="Whether to resume the training from a specific epoch.",
     )
-
     extend_training = luigi.IntParameter(
         0,
         description="Number of epochs to extend a training.",
     )
-
+    keep_all_epochs_models = luigi.BoolParameter(
+        True,
+        description="Whether to keep all the epochs models. If False, only the best model and the last epoch model will be kept. Default: True ",
+    )
     train_val_split = luigi.FloatParameter(
         default=0.85,
         description="The ratio to divide dataset for train/validation. Default: 0.85."
     )
-
     n_train_files = luigi.IntParameter(
         default=-1,
         description="The number of train files to use. Default: -1 (all)."
@@ -151,7 +150,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         default=10000,
         description="Save model checkpoint every N iterations. Only used when use_iterations=True. Default: 10 000."
     )
-    
+
     def requires(self):
         req = {
             "dataset": DatasetConstructorTask.req(
@@ -489,6 +488,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
                 validation_metrics=validation_metrics,
                 terminal_plot = self.terminal_plot,
                 torch_compile_mode = self.torch_compile_mode,
+                keep_all_epochs_models = self.keep_all_epochs_models,
             )
         else:
             train_metrics, validation_metrics = model.train_model_iter(
@@ -510,6 +510,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
                 validation_metrics=validation_metrics,
                 terminal_plot = self.terminal_plot,
                 torch_compile_mode = self.torch_compile_mode,
+                keep_all_epochs_models = self.keep_all_epochs_models,
             )
         
         if 'loss' in train_metrics.keys():

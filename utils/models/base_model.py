@@ -132,6 +132,7 @@ class Classifier_base(nn.Module):
         validation_metrics=None,
         terminal_plot=False,
         torch_compile_mode=None,
+        keep_all_epochs_models=True,
         **kwargs,
     ):
         #Nested MLflow tracking setup
@@ -202,6 +203,10 @@ class Classifier_base(nn.Module):
 
             # Save the current model
             torch.save(checkpoint, f"{directory}/model_{t}.pt")
+
+            if not keep_all_epochs_models:
+                if t > 0:
+                    os.remove(f"{directory}/model_{t-1}.pt")
             
             # Save the best model if current validation loss is lower
             if loss_validation < best_loss_val:
@@ -654,6 +659,7 @@ class Classifier_base(nn.Module):
         validation_metrics=None,
         terminal_plot=False,
         torch_compile_mode=None,
+        keep_all_epochs_models=True,
         **kwargs,
     ):
         global_b = 0
@@ -786,6 +792,11 @@ class Classifier_base(nn.Module):
         
                     # Save the current model
                     torch.save(checkpoint, f"{directory}/model_{global_b+1}.pt")
+
+                    # Remove the previous model if keep_all_epochs_models is False
+                    if not keep_all_epochs_models:
+                        if global_b + 1 > N_iters_per_save:
+                            os.remove(f"{directory}/model_{global_b + 1 - N_iters_per_save}.pt")
                     
                     # Save the best model if current validation loss is lower
                     if loss_validation < best_loss_val:
