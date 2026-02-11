@@ -189,7 +189,9 @@ time law run ROCCurveTask \
         --optimizer AdamW \
         --mixed-precision True \
         --use-torch-compile True \
-        --torch-compile-mode reduce-overhead 
+        --torch-compile-mode reduce-overhead  \
+        --TrainingTask-keep-all-epochs-models False
+
 printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"
 printf "+         Test 7:  part_run3 + ParticleNet_InPro + epoch_lin_decay + Adam + MLflow                                                 +\n"
 printf "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n\n"
