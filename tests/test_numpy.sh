@@ -1,6 +1,6 @@
 #!/bin/bash
 
-test_version="test_offline"
+test_version="test_numpy"
 
 # Abort on errors
 set -e
@@ -51,6 +51,10 @@ for task in TrainingTask InferenceTask ROCCurveTask; do #DatasetConstructorTask
         fi
     done
 done
+
+# echo "begin teardown of old tests"
+# echo "a" | law run ROCCurveTask --training-version $test_version --dataset-version $test_version --config part_run3_npy --model-name ParticleTransformer2 --epochs 1 --test-dataset-version $test_version --remove-output -1
+
 echo "Begining test..."
 
 printf "\n+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++\n"

@@ -2,14 +2,20 @@
 
 All notable changes to the b-hive machine learning framework will be documented in this file.
 
----
-## [1.1.1] - MLflow for b-hive
-#### Added
-- **MLflow Integration**: Added MLflow tracking support for model training.
-- Available both with and without torch compilation
-- Automatically logs system metrics and model performance metrics with a default directory `MLflow_output` in the bhive output folder or at Vanderbilt's MLTF server if a token is exported.
-- See [`README.md`](README.md) for details on usage.
+## [1.1.3] - Parquet data format support - 2026-04
 
+#### Added
+- **Parquet dataset input**: `DatasetConstructorTask` can now load parquet files via the `data_format` setting in the dataset config alongside ROOT input.
+- **Format-aware field resolution**: Structured array helpers now resolve nested parquet fields explicitly, allowing inputs such as `Jet_is_B4`, `Jet_pt`, and `MET_pt` to be read from nested parquet schemas, when being seperated by an "_".
+- **Data format handling**: Improved handling of different data formats with [DataFormatLoader.py](utils/dataset/DataFormatLoader.py) allows for easier extension to new formats in the future.
+- New data formats can be added in [`data_formats.py`](utils/dataset/data_formats.py) by extending `DataFormatName` and  adding a corresponding `get_field` function.
+
+#### Changed
+- **Default format**: `root` is now the default `data_format` when no explicit format is configured.
+- **Input validation**: Dataset construction now validates that a filelist contains a single supported format and rejects mixed ROOT/parquet inputs early.
+
+
+---
 ## [1.1.2] - JetClass - 2026-01
 
 #### Added
@@ -27,6 +33,13 @@ All notable changes to the b-hive machine learning framework will be documented 
 - **datasetClass arguments**: `datasetClass` now accepts only `model_classes` instead of passing whole `model`. All required additional arguments can be passed as kwargs (see an example with the "PAIReD" model).
 - **Mixing of files**: Training files are now mixed before splitting in train and validation dataset. This may bring small volatility in final results but ensure robustness and convergence.
 
+---
+## [1.1.1] - MLflow for b-hive
+#### Added
+- **MLflow Integration**: Added MLflow tracking support for model training.
+- Available both with and without torch compilation
+- Automatically logs system metrics and model performance metrics with a default directory `MLflow_output` in the bhive output folder or at Vanderbilt's MLTF server if a token is exported.
+- See [`README.md`](README.md) for details on usage.
 
 ---
 

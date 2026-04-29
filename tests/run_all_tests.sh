@@ -12,9 +12,10 @@ tests=(
   "test_offline.sh"
   "test_hlt.sh"
   "test_LT.sh"
-  "test_MoD.sh"
+  "test_modjet.sh"
   "test_numpy.sh"
   "test_paired.sh"
+  "test_parquet.sh"
 )
 
 printf "\nStarting test run at %s\n\n" "$(date)"
