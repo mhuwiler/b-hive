@@ -48,3 +48,6 @@ dataset:
 
 data_precision:
   "float32"
+
+data_format:
+  "root"

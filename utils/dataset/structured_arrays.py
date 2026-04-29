@@ -3,6 +3,11 @@ import numpy as np
 from functools import reduce
 from typing import List
 import operator
+from utils.dataset.dataset_format import (
+    resolve_data_format_from_events,
+    get_nested_field,
+    build_eval_dict_for_format,
+)
 
 
 def join_struct_arrays(*arrs):
@@ -31,15 +36,19 @@ def structured_array_from_tree(
         ]
     )
     arr = np.empty((len(events),), dtype=dtype)
+    
+    data_format = resolve_data_format_from_events(events)
+    
     #print('KEYS:', keys)
     for key, dtype_name in zip(keys, dtype.fields):
+        field_data = get_nested_field(events, key, data_format, feature_length)
         if feature_length == 1:
-            arr[key] = np.array(events[key], dtype=[(dtype_name, precision)])
+            arr[key] = np.array(field_data, dtype=[(dtype_name, precision)])
         else:
             arr[key] = ak.to_numpy(
                 ak.values_astype(
                     ak.fill_none(
-                        ak.pad_none(events[key], feature_length)[:, :feature_length], 0
+                        ak.pad_none(field_data, feature_length)[:, :feature_length], 0
                     ),
                     precision,
                 )
@@ -66,7 +75,9 @@ def structured_custom_array_from_tree(
         ]
     )
 
-    eval_dict = {key: events[key] for key in events.fields}
+    data_format = resolve_data_format_from_events(events)
+    eval_dict = build_eval_dict_for_format(events, data_format)
+    
     eval_dict.update({"np": np, "numpy": np, "ak": ak, "awkward": ak})
 
     arr = np.empty((len(events),), dtype=dtype)
@@ -82,13 +93,14 @@ def structured_custom_array_from_tree(
         ]
     )
     for key, dtype_name in zip(keys, dtype.fields):
+        field_data = get_nested_field(events, key, data_format, feature_length)
         if feature_length == 1:
-            arr[key] = np.array(events[key], dtype=[(dtype_name, precision)])
+            arr[key] = np.array(field_data, dtype=[(dtype_name, precision)])
         else:
             arr[key] = ak.to_numpy(
                 ak.values_astype(
                     ak.fill_none(
-                        ak.pad_none(events[key], feature_length)[:, :feature_length], 0
+                        ak.pad_none(field_data, feature_length)[:, :feature_length], 0
                     ),
                     np.float32,
                 )

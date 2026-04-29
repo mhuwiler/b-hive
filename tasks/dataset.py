@@ -4,13 +4,12 @@ from collections import defaultdict
 import uuid
 import luigi
 import numpy as np
-from coffea import processor
-from coffea.nanoevents import BaseSchema
 
 from tasks.base import BaseTask
 from tasks.parameter_mixins import DatasetDependency
 from utils.coffea_processors.processor_loader import ProcessorLoader
 from utils.config.config_loader import ConfigLoader
+from utils.dataset.DataFormatLoader import resolve_data_format
 from utils.dataset.merging import merge_datasets
 from utils.weighting.histogram import (
     weight_all_files_histrogram_weighting,
@@ -70,17 +69,14 @@ class DatasetConstructorTask(DatasetDependency, BaseTask):
                 key: values[0 : min(len(samples), 1)] for key, values in samples.items()
             }
 
-        # Make a dictionary entry for all of them:
-
-        futures_run = processor.Runner(
-            executor=processor.FuturesExecutor(
-                compression=None, 
-                workers=self.coffea_worker
-            ),
-            schema=BaseSchema,
-            chunksize=self.chunk_size // 20,  # should be << chunk_size in order to get everything shuffled correctly
-            maxchunks=None if not (self.debug) else 20,
+        requested_data_format = config.get("data_format", "root")
+        data_format_handler = resolve_data_format(requested_data_format, samples)
+        print(
+            f"Data format resolved: {data_format_handler.name} "
+            f"(requested: {requested_data_format})"
         )
+
+        # Make a dictionary entry for all of them:
 
         processorClass = ProcessorLoader(
             config.get("processor", "PFCandidateAndVertexProcessing"),  
@@ -109,10 +105,13 @@ class DatasetConstructorTask(DatasetDependency, BaseTask):
         )  
         print(f"Processor: {config.get('processor', 'PFCandidateAndVertexProcessing')}")
 
-        output = futures_run(
-            samples,
-            treename=config["treename"],
-            processor_instance=processorClass
+        output = data_format_handler.run(
+            samples=samples,
+            processor_instance=processorClass,
+            coffea_worker=self.coffea_worker,
+            chunk_size=self.chunk_size,
+            debug=self.debug,
+            treename=config.get("treename", ""),
         )
 
         # saving histograms from coffea

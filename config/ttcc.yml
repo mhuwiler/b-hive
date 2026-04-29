@@ -1,0 +1,86 @@
+bins_pt:
+- 0
+- 10
+- 20
+
+bins_eta:
+- 0
+- 10
+- 20
+
+pt_key:
+  "n_btagM"
+
+eta_key:
+  "n_btagM"
+
+#processor: 
+# "LZ4TTCCProcessor"
+
+#use_inverse_class_weight:
+# True
+data_format:
+  "parquet"
+
+treename:
+  "Events"
+ # "DeepJetNTupler/DeepJetvars"
+
+global_features:
+- "n_jet"
+- "n_btagVL"
+- "n_btagL"
+- "n_btagM"
+- "n_btagT"
+- "n_ctagVVL"
+- "n_ctagVL"
+- "n_ctagL"
+- "n_ctagM"
+- "n_ctagT"
+- "Jet_HT"
+- "MET_pt"
+- "MET_phi"
+
+cpf_candidates:
+- "Jet_is_L0"
+- "Jet_is_C0"
+- "Jet_is_C1"
+- "Jet_is_C2"
+- "Jet_is_C3"
+- "Jet_is_C4"
+- "Jet_is_B0"
+- "Jet_is_B1"
+- "Jet_is_B2"
+- "Jet_is_B3"
+- "Jet_is_B4"
+- "Jet_pt"
+- "Jet_eta"
+- "Jet_phi"
+- "Jet_mass"
+
+npf_candidates: []
+
+vtx_features:
+- "Lepton_charge"
+- "Lepton_is_mu"
+- "Lepton_is_el"
+- "Lepton_pt"
+- "Lepton_eta"
+- "Lepton_phi"
+- "Lepton_mass"
+
+n_cpf_candidates: 6
+n_npf_candidates: 0
+n_vtx_candidates: 2
+
+truths:
+- "is_ttbb"
+- "is_ttb"
+- "is_ttcc"
+- "is_ttc"
+- "is_ttother"
+
+reference_flavour:
+ "is_ttbb"
+
+

@@ -71,7 +71,7 @@ def merge_datasets(
     pt_key=None,
     eta_key=None,
     global_features=None,
-    precision='float32'
+    precision='float32',
 ):
     if shuffle:
         np.random.shuffle(files)
@@ -79,11 +79,12 @@ def merge_datasets(
     file_list = []
     dtype = np.dtype(precision).type
 
-    reference_histogram = histograms[reference_key] #reference_key is an index in the context of LZ4 datasets
-    reference_histogram = reference_histogram / np.max(reference_histogram)
     weights_list = []
     weights_list_sum = []
     chuck_size_list = []
+        
+    reference_histogram = histograms[reference_key] #reference_key is an index in the context of LZ4 datasets
+    reference_histogram = reference_histogram / np.max(reference_histogram)
     for c in range(histograms.shape[0]):
         other_histogram = histograms[c]
         max_hist = np.max(other_histogram)
@@ -99,6 +100,7 @@ def merge_datasets(
         weights_list.append(weights)
         
     weights_list = np.array(weights_list)
+
     weight_filename = os.path.join(path, "weights.json")
 
     with Progress(
@@ -129,64 +131,73 @@ def merge_datasets(
                 data = np.load(file[:-4]+'.npy', allow_pickle=True).astype(dtype)
                 os.remove(file[:-4]+'.npy')
                 n_samples = len(data)
+                data_offset = 0  # Track how much of data we've processed
 
-                # First locked section: calculate indices and update chunk
+                # Mark this file as processed (increment i once per file)
                 with chunk_lock:
                     i += 1
-                    if n_chunk + n_samples > chunk_size:
-                        index_range = chunk_size - n_chunk
-                    else:
-                        index_range = n_samples
+                    file_i = i  # Store the file index for this file
 
-                    chunk[n_chunk : n_chunk + index_range] = data[:index_range]
-                    n_chunk += index_range
-        
-                    should_process = (n_chunk >= chunk_size) or (i == num_files)
-                    if should_process:
-                        # Make a copy of the chunk to process outside the lock
-                        chunk_to_process = chunk.copy()
-                        
-                        # Reset chunk for next iteration
-                        if i != num_files:
-                            chunk = np.zeros((chunk_size, dim), dtype=dtype)
-                            chunk[: n_samples - index_range] = data[index_range:]
-                            n_chunk = n_samples - index_range
-                            
-                if should_process:
-                    if i == num_files:
-                        chunk_to_process = chunk_to_process[: n_chunk]
-            
-                    s1 = ~np.isnan(chunk_to_process).any(axis = 1)
-                    s2 = ~np.isinf(chunk_to_process).any(axis = 1)
-                    chunk_to_process = chunk_to_process[s1*s2]
-
-                    pt_coordinate  = np.digitize(chunk_to_process[:, pt_key_index],  bins_pt)  - 1
-                    eta_coordinate = np.digitize(chunk_to_process[:, eta_key_index], bins_eta) - 1
-        
-                    flavour_idx = np.argmax(chunk_to_process[:,-histograms.shape[0]:], axis=-1)
-                    
-                    w = weights_list[flavour_idx, pt_coordinate, eta_coordinate].astype(dtype)
-                    chunk_to_process = np.concatenate((chunk_to_process,w.reshape(-1,1)), axis=1)
-                    size = np.array(chunk_to_process.shape).astype(dtype)
-        
-                    arr = np.concatenate((size, chunk_to_process.astype(dtype).flatten()))
-                    arr = arr.tobytes()
-
-                    # Lock only when updating shared resources
+                # Process the entire file, potentially creating multiple chunks
+                while data_offset < n_samples:
+                    # First locked section: calculate indices and update chunk
                     with chunk_lock:
-                        filename = os.path.join(path, f"{label}_{len(file_list)}.lz4")
-                        file_list.append(filename)
-                        weights_list_sum.append(float(w.sum()))
-                        chuck_size_list.append(len(w))
+                        remaining_in_chunk = chunk_size - n_chunk
+                        remaining_in_data = n_samples - data_offset
+                        
+                        if remaining_in_chunk > 0:
+                            # Fill current chunk
+                            index_range = min(remaining_in_chunk, remaining_in_data)
+                            chunk[n_chunk : n_chunk + index_range] = data[data_offset:data_offset + index_range]
+                            n_chunk += index_range
+                            data_offset += index_range
+                        
+                        should_process = (n_chunk >= chunk_size) or (file_i == num_files and data_offset >= n_samples)
+                        
+                        if should_process:
+                            # Make a copy of the chunk to process outside the lock
+                            chunk_to_process = chunk.copy()
+                            
+                            # Reset chunk for next iteration
+                            if file_i != num_files or data_offset < n_samples:
+                                chunk = np.zeros((chunk_size, dim), dtype=dtype)
+                                n_chunk = 0
+                            
+                    if should_process:
+                        if file_i == num_files and data_offset >= n_samples:
+                            chunk_to_process = chunk_to_process[: n_chunk]
+                
+                        s1 = ~np.isnan(chunk_to_process).any(axis = 1)
+                        s2 = ~np.isinf(chunk_to_process).any(axis = 1)
+                        chunk_to_process = chunk_to_process[s1*s2]
 
-                    print(filename)
-                    with lz4.frame.open(filename, mode='wb') as fp:
-                        bytes_written = fp.write(arr)
-                        if not any_file_created:
-                            any_file_created = True
+                        flavour_idx = np.argmax(chunk_to_process[:,-histograms.shape[0]:], axis=-1)
+
+                        pt_coordinate  = np.digitize(chunk_to_process[:, pt_key_index],  bins_pt)  - 1
+                        eta_coordinate = np.digitize(chunk_to_process[:, eta_key_index], bins_eta) - 1
+                        w = weights_list[flavour_idx, pt_coordinate, eta_coordinate].astype(dtype)
+                        
+                        chunk_to_process = np.concatenate((chunk_to_process,w.reshape(-1,1)), axis=1)
+                        size = np.array(chunk_to_process.shape).astype(dtype)
+            
+                        arr = np.concatenate((size, chunk_to_process.astype(dtype).flatten()))
+                        arr = arr.tobytes()
+
+                        # Lock only when updating shared resources
+                        with chunk_lock:
+                            filename = os.path.join(path, f"{label}_{len(file_list)}.lz4")
+                            file_list.append(filename)
+                            weights_list_sum.append(float(w.sum()))
+                            chuck_size_list.append(len(w))
+
+                        print(filename)
+                        with lz4.frame.open(filename, mode='wb') as fp:
+                            bytes_written = fp.write(arr)
+                            if not any_file_created:
+                                any_file_created = True
 
                 progress.update(task, advance=1, description=f"Merging...")
-                progress.columns[-1].text_format = "{}/{} its".format(i, len(files))
+                progress.columns[-1].text_format = "{}/{} its".format(file_i, len(files))
 
             # Parallel file processing
             with ThreadPoolExecutor(max_workers=workers) as executor:  # Adjust workers as needed

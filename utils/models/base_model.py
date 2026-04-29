@@ -369,7 +369,7 @@ class Classifier_base(nn.Module):
         ) as progress:
             N = 0
             task = progress.add_task("Training...", total=dataloader.nits_expected)
-            print("entering traing loop")
+            print("entering training loop")
             optimizer.zero_grad(set_to_none=True)
             
             for b, (x, truth, w, p) in enumerate(dataloader):
@@ -714,7 +714,7 @@ class Classifier_base(nn.Module):
             verbose=True
             self.train()
             
-            print("entering traing loop")
+            print("entering training loop")
             
             for b, (x, truth, w, p) in enumerate(training_data):
 
