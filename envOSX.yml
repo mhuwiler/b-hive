@@ -1,0 +1,44 @@
+name: test
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.11
+  - pytorch=2.5.1
+  - coffea=0.7
+  - scikit-learn=1.4
+  - luigi=3.5
+  - uproot=4.3
+  - law=0.1
+  - matplotlib=3.8
+  - yaml=0.2
+  - psutil=5.9
+  - pyyaml
+  - mlflow-skinny==2.22.0
+  - numpy=1.23
+  - pandas=2.2
+  - scipy=1.12
+  - rich=13.7
+  - tqdm=4.66
+  - pip=24
+  - awkward=1.10
+  - hist=2.7
+  - mplhep=0.3
+  - xrootd=5.5
+  - fsspec-xrootd=0.2
+  - git=2.42
+  - black=24.3
+  - ipython=8.22
+  - notebook=7.1
+  - onnxruntime=1.17
+  - pip:
+    - termplotlib==0.3
+    - mlflow-token==1.1.0
+    - setuptools==62.4.0
+    - numpy==1.23.5
+    - tensorflow==2.15
+    - tf_keras==2.15
+    - QKeras==0.9
+    - pynvml==12.0.0
+    - onnx==1.14
