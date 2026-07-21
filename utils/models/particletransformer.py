@@ -619,26 +619,21 @@ def get_mass(x, eps=1e-8):
 class ParticleTransformer(Classifier_base):
 
     classes = {
-        "b": ["isB"],
-        "bb": ["isBB", "isGBB"],
-        "leptonicB": ["isLeptonicB", "isLeptonicB_C"],
-        "c": ["isC", "isCC", "isGCC"],
-        "uds": ["isUD", "isS"],
-        "g": ["isG"],
+        "track_id": ["Track_pdgId"]
     }
 
     integer_features = {
-            "global_features": ["n_Cpfcand", "nCpfcan", "n_Npfcand", "nNpfcan", "nsv", "npv",
-                                "TagVarCSV_vertexCategory", "TagVarCSV_jetNSelectedTracks", "TagVarCSV_jetNTracksEtaRel"],
-            "cpf_candidates": ["Cpfcan_VTX_ass", "Cpfcan_puppiw", "Cpfcan_chi2", "Cpfcan_quality"],
-            "npf_candidates": ["Npfcan_isGamma", "Npfcan_HadFrac", "Npfcan_puppiw"],
-            "vtx_features": ["sv_ntracks"]
+            "global_features": ["nSV", "BeamSpot_z", "BeamSpot_sigmaZ", "nTrack", "BToKMuMu_pt", "BToKMuMu_eta"],
+            "cpf_candidates": ["Track_dxy", "Track_dxyS", "Track_dz", "Track_dzS", "Track_eta", "Track_phi", "Track_pt"],
+            "npf_candidates": ["Neutral_eta", "Neutral_phi", "Neutral_pt", "Neutral_energy"],
+            "vtx_features": ["SV_charge"],
     }
+
 
     def __init__(
         self,
         config,
-        num_classes=6,
+        num_classes=1,
         num_enc=3,
         num_head=8,
         embed_dim=128,
