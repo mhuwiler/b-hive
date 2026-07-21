@@ -379,3 +379,145 @@ class MoDJet(DeepJet):
         "sv_costhetasvpv",
         "sv_enratio",
     ]
+    
+class DeepJetHLT_custom(DeepJetHLT):
+    cpf_candidates = [
+        "jet_pfcand_deta",
+        "jet_pfcand_dphi",
+        "jet_pfcand_pt_log",
+        "jet_pfcand_energy_log",
+        "jet_pfcand_eta",
+        "jet_pfcand_charge",
+    # "jet_pfcand_frompv",
+    # "jet_pfcand_nlostinnerhits",
+        "jet_pfcand_track_chi2",
+        "jet_pfcand_track_qual",
+        "jet_pfcand_dz",
+        "jet_pfcand_dzsig",
+        "jet_pfcand_dxy",
+        "jet_pfcand_dxysig",
+        "jet_pfcand_etarel",
+    # "jet_pfcand_pperp_ratio",
+    # "jet_pfcand_ppara_ratio",
+        "jet_pfcand_trackjet_d3d",
+        "jet_pfcand_trackjet_d3dsig",
+    # "jet_pfcand_trackjet_dist",
+    # "jet_pfcand_trackjet_decayL",
+    # "jet_pfcand_npixhits",
+    # "jet_pfcand_nstriphits",
+    ]
+    vtx_features = [
+        "jet_sv_deta",
+        "jet_sv_dphi",
+        "jet_sv_pt_log",
+        "jet_sv_mass",
+        "jet_sv_eta",
+    # "jet_sv_ntrack",
+    # "jet_sv_chi2",
+        "jet_sv_dxy",
+        "jet_sv_dxysig",
+        "jet_sv_d3d",
+        "jet_sv_d3dsig"
+    ]
+class D(DeepJetHLT):
+    global_features = [
+        "jet_eta",
+        "jet_phi",
+        "jet_pt_corr",
+        "jet_ncand",
+        "jet_energy_log",
+    ]
+    
+    cpf_candidates = [
+        "jet_pfcand_deta",
+        "jet_pfcand_dphi",
+        "jet_pfcand_pt_log",
+        "jet_pfcand_energy_log",
+        "jet_pfcand_eta",
+        "jet_pfcand_charge",
+        "jet_pfcand_frompv",
+        "jet_pfcand_nlostinnerhits",
+        "jet_pfcand_track_chi2",
+        "jet_pfcand_track_qual",
+        "jet_pfcand_dz",
+        "jet_pfcand_dzsig",
+        "jet_pfcand_dxy",
+        "jet_pfcand_dxysig",
+        "jet_pfcand_etarel",
+        "jet_pfcand_pperp_ratio",
+        "jet_pfcand_ppara_ratio",
+        "jet_pfcand_trackjet_d3d",
+        "jet_pfcand_trackjet_d3dsig",
+        "jet_pfcand_trackjet_dist",
+        "jet_pfcand_trackjet_decayL",
+        "jet_pfcand_npixhits",
+        "jet_pfcand_nstriphits",
+    ]
+    
+    vtx_features = [
+        "jet_sv_deta",
+        "jet_sv_dphi",
+        "jet_sv_pt_log",
+        "jet_sv_mass",
+        "jet_sv_eta",
+        "jet_sv_ntrack",
+        "jet_sv_chi2",
+        "jet_sv_dxy",
+        "jet_sv_dxysig",
+        "jet_sv_d3d",
+        "jet_sv_d3dsig"
+    ]
+
+    def __init__(
+        self, 
+        config, 
+        cpf_conv=[64, 32, 32, 8], 
+        vtx_conv=[64, 32, 32, 8], 
+        n_layers_lstm=1, 
+        lstm_dim=[150, 50], 
+        dense_clas_dim=[200, 100, 100, 100, 100, 100, 100, 100, 100], 
+        **kwargs
+    ):
+        super().__init__(config, **kwargs)
+        global_dim, cpf_dim, _, vtx_dim, _ = self.all_model_features_length()  
+        
+        cpf_conv = [cpf_dim] + cpf_conv
+        vtx_conv = [vtx_dim] + vtx_conv
+        self.InputProcess = InputProcess_HLT(cpf_conv, vtx_conv)
+        
+        dense_clas_dim_full = [sum(lstm_dim) + global_dim] + dense_clas_dim
+        self.DenseClassifier = DenseClassifier(dense_clas_dim_full)
+        
+        self.global_bn = torch.nn.BatchNorm1d(global_dim, eps=0.001, momentum=0.6)
+        
+        self.cpf_lstm = torch.nn.LSTM(
+            input_size=cpf_conv[-1], hidden_size=lstm_dim[0], num_layers=n_layers_lstm, batch_first=True
+        )
+        self.vtx_lstm = torch.nn.LSTM(
+            input_size=vtx_conv[-1], hidden_size=lstm_dim[1], num_layers=n_layers_lstm, batch_first=True
+        )
+        
+        self.cpf_bn = torch.nn.BatchNorm1d(lstm_dim[0], eps=0.001, momentum=0.6)
+        self.vtx_bn = torch.nn.BatchNorm1d(lstm_dim[1], eps=0.001, momentum=0.6)
+        
+        self.cpf_dropout = nn.Dropout(0.1)
+        self.vtx_dropout = nn.Dropout(0.1)
+        self.Linear = nn.Linear(100, len(self.classes))
+
+    def forward(self, inpt):
+        global_features, cpf_features, _, vtx_features = inpt[0], inpt[1], inpt[2], inpt[3]
+        
+        global_features = self.global_bn(global_features)
+        cpf, vtx = self.InputProcess(cpf_features, vtx_features)
+        
+        cpf = self.cpf_lstm(torch.flip(cpf, dims=[1]))[0][:, -1]
+        cpf = self.cpf_dropout(self.cpf_bn(cpf))
+        
+        vtx = self.vtx_lstm(torch.flip(vtx, dims=[1]))[0][:, -1]
+        vtx = self.vtx_dropout(self.vtx_bn(vtx))
+        
+        fts = torch.cat((global_features, cpf, vtx), dim=1)
+        fts = self.DenseClassifier(fts)
+        
+        output = self.Linear(fts)
+        return output

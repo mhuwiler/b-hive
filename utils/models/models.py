@@ -31,6 +31,10 @@ class ModelName:
     LZ4PAIReDTagger = "LZ4PAIReDTagger"
     ParticleNet = "ParticleNet"
     DeepJet_PAIReD = "DeepJet_PAIReD"
+    DeepJetHLT_custom = "DeepJetHLT_custom"
+    D = "D"
+    S="S"
+    Simple="Simple"
     #ParT_cls = "ParT_cls"
 
     
@@ -117,8 +121,21 @@ def BTaggingModels(model: str = "", *args, **kwargs):
         case ModelName.DeepJet_PAIReD:
             from utils.models.deepjet import DeepJet_PAIReD   
             return DeepJet_PAIReD(*args, **kwargs)
+        case ModelName.DeepJetHLT_custom:
+            from utils.models.deepjet import DeepJetHLT_custom
+            return DeepJetHLT_custom(*args, **kwargs)
+        case ModelName.D:
+            from utils.models.deepjet import D
+            return D(*args, **kwargs)
+        case ModelName.S:
+            from utils.models.last import S
+            return S(*args, **kwargs)
+        case ModelName.Simple:
+            from utils.models.b import Simple
+            return Simple(*args, **kwargs)
         case _:
             raise NotImplementedError(f"The model '{model}' is not implemented.")
+        
 '''
 case ModelName.PAIReDTagger:
     from utils.models.PAIReDTagger import PAIReDTagger
