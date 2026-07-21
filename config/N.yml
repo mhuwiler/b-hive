@@ -1,0 +1,88 @@
+bins_pt:
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
+
+bins_eta:
+- -2.5
+- -2.0
+- -1.5
+- -1.0
+- -0.5
+- 0.0
+- 0.5
+- 1
+- 1.5
+- 2.0
+- 2.51
+
+pt_key: "BToKMuMu_pt"
+eta_key: "BToKMuMu_eta"
+
+treename:
+  "Events"
+
+global_features:
+- "nSV"
+- "BeamSpot_z"
+- "BeamSpot_sigmaZ"
+- "nTrack"
+- "nNeutral"
+- "BToKMuMu_pt"
+- "BToKMuMu_eta"
+
+
+
+cpf_candidates:
+- "Track_dxy"
+- "Track_dxyS"
+- "Track_dz"
+- "Track_dzS"
+- "Track_eta"
+- "Track_phi"
+- "Track_pt"
+
+
+npf_candidates:
+- "Neutral_eta"
+- "Neutral_phi"
+- "Neutral_pt"
+- "Neutral_energy"
+
+
+
+
+vtx_features:
+- "SV_dlen"
+- "SV_dlenSig"
+- "SV_mass"
+- "SV_ntracks"
+- "SV_ndof"
+- "SV_chi2"
+- "SV_pAngle"
+- "SV_dxy"
+- "SV_dxySig"
+- "SV_z"
+- "SV_y"
+- "SV_x"
+- "SV_pt"
+- "SV_eta"
+- "SV_phi"
+- "SV_charge"
+
+n_cpf_candidates: 26
+n_npf_candidates: 25
+n_vtx_candidates: 5
+
+truths:
+- "Track_pdgId"
+
+reference_flavour:
+ "Track_pdgId"
