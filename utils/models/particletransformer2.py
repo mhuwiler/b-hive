@@ -178,14 +178,22 @@ def boost(x, boostp4, eps=1e-8):
 def p3_norm(p, eps=1e-8):
     return p[:, :3] / p[:, :3].norm(dim=1, keepdim=True).clamp(min=eps)
 
-
-def pairwise_lv_fts(xi, xj, num_outputs=4, eps=1e-8, for_onnx=False):
+def pairwise_lv_fts(xi, xj, num_outputs=4, eps=1e-8, for_onnx=False, is_charged=None, indices=None):
     pti, rapi, phii = to_ptrapphim(xi, False, eps=None, for_onnx=for_onnx).split((1, 1, 1), dim=1)
     ptj, rapj, phij = to_ptrapphim(xj, False, eps=None, for_onnx=for_onnx).split((1, 1, 1), dim=1)
 
     ai = torch.ne(pti, 0.0).to(xi.dtype)
     aj = torch.ne(ptj, 0.0).to(xi.dtype)
     mask = ai * aj
+
+    if is_charged is not None and indices is not None:
+        i, j = indices
+        ci = is_charged[:, i]
+        cj = is_charged[:, j]
+        charged_pair_mask = (ci * cj).unsqueeze(1).to(xi.dtype)
+        mask = mask * charged_pair_mask
+       
+
 
     delta = delta_r2(rapi, phii, rapj, phij).sqrt()
     lndelta = torch.log(delta.clamp(min=eps) + 1)
@@ -301,14 +309,14 @@ class PairEmbed(nn.Module):
 
         self.out_dim = dims[-1]
 
-    def forward(self, x):
+    def forward(self, x, is_charged=None):
         batch_size, _, seq_len = x.size()
         if not self.for_onnx:
             i, j = torch.tril_indices(seq_len, seq_len, offset=-1, device=x.device)
             x = x.unsqueeze(-1).repeat(1, 1, 1, seq_len)
             xi = x[:, :, i, j]  # (batch, dim, seq_len*(seq_len+1)/2)
             xj = x[:, :, j, i]
-            x = self.pairwise_lv_fts(xi, xj)
+            x = self.pairwise_lv_fts(xi, xj, is_charged=is_charged, indices=(i, j))
         else:
             i, j = tril_indicesNEW(seq_len, seq_len, offset=-1)  # old
             x = x.unsqueeze(-1).repeat(1, 1, 1, seq_len)
@@ -725,6 +733,17 @@ class ParticleTransformer2(Classifier_base):
     def forward(self, inpt):
 
         global_features, cpf_features, npf_features, vtx_features = inpt[0], inpt[1], inpt[2], inpt[3]
+
+        batch_size, n_cpf = cpf_features.shape[:2]
+        n_npf = npf_features.shape[1] if npf_features is not None else 0
+        n_vtx = vtx_features.shape[1] if vtx_features is not None else 0
+        charged_cpf = torch.ones(batch_size, n_cpf, device=cpf_features.device, dtype=cpf_features.dtype)
+        neutral_npf = torch.zeros(batch_size, n_npf, device=cpf_features.device, dtype=cpf_features.dtype)
+        vtx_flag = torch.zeros(batch_size, n_vtx, device=cpf_features.device, dtype=cpf_features.dtype)
+        is_charged = torch.cat((charged_cpf, neutral_npf, vtx_flag), dim=1)
+
+
+
         cpf, npf, vtx = cpf_features[:, :, :-4], npf_features[:, :, :-4], vtx_features[:, :, :-4]
         cpf_4v, npf_4v, vtx_4v = cpf_features[:, :, -4:], npf_features[:, :, -4:], vtx_features[:, :, -4:]
 
@@ -741,7 +760,7 @@ class ParticleTransformer2(Classifier_base):
 
         lorentz_vectors = torch.cat((cpf_4v, npf_4v, vtx_4v), dim=1)
         v = lorentz_vectors.transpose(1, 2)
-        attn_mask = self.pair_embed(v)
+        attn_mask = self.pair_embed(v, is_charged=is_charged)
         attn_mask = attn_mask + pad.unsqueeze(dim=1)
 
         enc = self.Encoder(enc, attn_mask.reshape(-1, v.size(-1), v.size(-1)), padding_mask)
