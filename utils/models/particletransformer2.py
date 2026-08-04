@@ -230,7 +230,7 @@ def pairwise_lv_fts(xi, xj, num_outputs=4, eps=1e-8, for_onnx=False, is_charged=
     outputs += [xi_cov, xj_cov]
     
     o = torch.cat(outputs, dim=1) * mask
-    assert o.shape[1] == 34, f"Expected 34 channels, but got {o.shape[1]}"
+    assert o.shape[1] == 16, f"Expected 16 channels, but got {o.shape[1]}"
     return o
 
 
@@ -711,8 +711,8 @@ class ParticleTransformer2(Classifier_base):
         _, cpf_dim, npf_dim, vtx_dim, _ = self.all_model_features_length()
         
         
-        self.cpf_has_cov = cpf_dim >= 19
-        cpf_sub = 19 if self.cpf_has_cov else 4
+        self.cpf_has_cov = cpf_dim >= 10
+        cpf_sub = 10 if self.cpf_has_cov else 4
         
         c_dim = cpf_dim - cpf_sub
         n_dim = npf_dim - 4
@@ -721,7 +721,7 @@ class ParticleTransformer2(Classifier_base):
         self.InputProcess = InputProcess(c_dim, n_dim, v_dim, embed_dim)
         self.Linear = nn.Linear(embed_dim, num_classes)
 
-        self.pair_embed = PairEmbed(34, [3*num_head,]*2 + [num_head], for_onnx=for_inference)
+        self.pair_embed = PairEmbed(16, [3*num_head,]*2 + [num_head], for_onnx=for_inference)
         self.cls_norm = RMSNorm(embed_dim)
 
         EncoderLayer = HF_TransformerEncoderLayer(
@@ -753,17 +753,17 @@ class ParticleTransformer2(Classifier_base):
         is_charged = torch.cat((charged_cpf, neutral_npf, vtx_flag), dim=1)
 
         if self.cpf_has_cov:
-            cpf = cpf_features[:, :, :-19]
-            cpf_cov = cpf_features[:, :, -19:-4]
+            cpf = cpf_features[:, :, :-10]
+            cpf_cov = cpf_features[:, :, -10:-4]
         else:
             cpf = cpf_features[:, :, :-4]
-            cpf_cov = torch.zeros(batch_size, n_cpf, 15, device=cpf_features.device, dtype=cpf_features.dtype)
+            cpf_cov = torch.zeros(batch_size, n_cpf, 6, device=cpf_features.device, dtype=cpf_features.dtype)
 
         npf = npf_features[:, :, :-4] if npf_features is not None else None
         vtx = vtx_features[:, :, :-4] if vtx_features is not None else None
 
-        npf_cov = torch.zeros(batch_size, n_npf, 15, device=cpf_features.device, dtype=cpf_features.dtype)
-        vtx_cov = torch.zeros(batch_size, n_vtx, 15, device=cpf_features.device, dtype=cpf_features.dtype)
+        npf_cov = torch.zeros(batch_size, n_npf, 6, device=cpf_features.device, dtype=cpf_features.dtype)
+        vtx_cov = torch.zeros(batch_size, n_vtx, 6, device=cpf_features.device, dtype=cpf_features.dtype)
 
         cpf_4v = cpf_features[:, :, -4:]
         npf_4v = npf_features[:, :, -4:] if npf_features is not None else torch.zeros(batch_size, 0, 4, device=cpf_features.device, dtype=cpf_features.dtype)
