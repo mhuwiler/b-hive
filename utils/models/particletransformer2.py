@@ -11,6 +11,152 @@ from scipy.special import softmax
 
 from utils.models.base_model import Classifier_base
 
+# _TTMD_EPS = 1e-9
+
+
+# def helix_from_kinematics(dxy, dxyS, dz, dzS, eta, phi, pt, charge, Bz_GeV=0.3 * 3.8e-3):
+#     px = pt * torch.cos(phi)
+#     py = pt * torch.sin(phi)
+#     pz = pt * torch.sinh(eta)
+#     pt_safe = pt.clamp_min(_TTMD_EPS)
+
+#     h = pt / (charge * Bz_GeV+ _TTMD_EPS)
+#     sinp0 = -py / pt_safe
+#     cosp0 = -px / pt_safe
+#     tanlambda = -pz / pt_safe
+#     p0 = torch.atan2(sinp0, cosp0)
+
+#     x = -dxy * torch.sin(phi)
+#     y = dxy * torch.cos(phi)
+#     z = dz
+
+#     return dict(h=h, sinp0=sinp0, cosp0=cosp0, tanlambda=tanlambda, p0=p0, x=x, y=y, z=z)
+
+
+# def _ttmd_pairwise(t):
+#     return t.unsqueeze(2), t.unsqueeze(1)
+
+
+# def two_track_min_distance(helix, pair_mask, n_iter=4, max_jump=20.0, singular_thresh=10.0):
+#     h_H, h_G = _ttmd_pairwise(helix['h'])
+#     sinp0_H, sinp0_G = _ttmd_pairwise(helix['sinp0'])
+#     cosp0_H, cosp0_G = _ttmd_pairwise(helix['cosp0'])
+#     tanl_H, tanl_G = _ttmd_pairwise(helix['tanlambda'])
+#     p0_H, p0_G = _ttmd_pairwise(helix['p0'])
+#     x_H, x_G = _ttmd_pairwise(helix['x'])
+#     y_H, y_G = _ttmd_pairwise(helix['y'])
+#     z_H, z_G = _ttmd_pairwise(helix['z'])
+
+#     a = x_H - x_G + h_G * sinp0_G - h_H * sinp0_H
+#     b = y_H - y_G - h_G * cosp0_G + h_H * cosp0_H
+#     c1 = h_H * tanl_H * tanl_H
+#     c2 = -h_G * tanl_G * tanl_G
+#     d1 = -h_G * tanl_G * tanl_H
+#     d2 = h_H * tanl_G * tanl_H
+#     e1 = tanl_H * (z_H - z_G - h_H * p0_H * tanl_H + h_G * p0_G * tanl_G)
+#     e2 = tanl_G * (z_H - z_G - h_H * p0_H * tanl_H + h_G * p0_G * tanl_G)
+
+#     pH = p0_H.clone()
+#     pG = p0_G.clone()
+#     failed = ~pair_mask.clone()
+
+#     for _ in range(n_iter):
+#         sinpH, cospH = torch.sin(pH), torch.cos(pH)
+#         sinpG, cospG = torch.sin(pG), torch.cos(pG)
+
+#         A11 = h_H * (-sinpH * (a - h_G * sinpG) + cospH * (b + h_G * cospG) + c1)
+#         A22 = -h_G * (-sinpG * (a + h_H * sinpH) + cospG * (b - h_H * cospH) + c2)
+#         A12 = h_H * (-h_G * cospG * cospH - h_G * sinpH * sinpG + d1)
+#         A21 = -h_G * (h_H * cospG * cospH + h_H * sinpH * sinpG + d2)
+
+#         det = A11 * A22 - A12 * A21
+#         detI = torch.where(det.abs() > _TTMD_EPS, 1.0 / det, torch.zeros_like(det))
+
+#         z1 = h_H * (cospH * (a - h_G * sinpG) + sinpH * (b + h_G * cospG) + c1 * pH + d1 * pG + e1)
+#         z2 = -h_G * (cospG * (a + h_H * sinpH) + sinpG * (b - h_H * cospH) + c2 * pG + d2 * pH + e2)
+
+#         dH = (z1 * A22 - z2 * A12) * detI
+#         dG = (z2 * A11 - z1 * A21) * detI
+
+#         step_bad = (A11 < 0) | (A22 < 0) | (detI.abs() > singular_thresh) | \
+#                    torch.isnan(dH) | torch.isnan(dG) | torch.isinf(dH) | torch.isinf(dG)
+#         failed = failed | step_bad
+
+#         upd = (~failed).to(dH.dtype)
+#         pH = pH - dH * upd
+#         pG = pG - dG * upd
+
+#     jump_bad = (helix['h'].unsqueeze(2) * (pH - p0_H)).abs() > max_jump
+#     jump_bad = jump_bad | ((helix['h'].unsqueeze(1) * (pG - p0_G)).abs() > max_jump)
+#     valid = pair_mask & (~failed) & (~jump_bad)
+
+#     dirH = torch.stack([torch.sin(pH) - sinp0_H, -torch.cos(pH) + cosp0_H, tanl_H * (pH - p0_H)], dim=-1)
+#     pointH = torch.stack([x_H, y_H, z_H], dim=-1) + h_H.unsqueeze(-1) * dirH
+#     pathH = (pH - p0_H) * (h_H * torch.sqrt(1.0 + tanl_H * tanl_H))
+
+#     dirG = torch.stack([torch.sin(pG) - sinp0_G, -torch.cos(pG) + cosp0_G, tanl_G * (pG - p0_G)], dim=-1)
+#     pointG = torch.stack([x_G, y_G, z_G], dim=-1) + h_G.unsqueeze(-1) * dirG
+#     pathG = (pG - p0_G) * (h_G * torch.sqrt(1.0 + tanl_G * tanl_G))
+
+#     dist = (pointH - pointG).norm(dim=-1)
+
+#     return dict(dist=dist, path_H=pathH, path_G=pathG, valid=valid)
+
+
+# class VertexDistanceBias(nn.Module):
+#     def __init__(self, num_head, Bz_GeV=0.3 * 3.8e-3, n_iter=4):
+#         super().__init__()
+#         self.Bz_GeV = Bz_GeV
+#         self.n_iter = n_iter
+#         self.feat_norm = nn.LayerNorm(4)
+#         self.proj = nn.Linear(4, num_head)
+
+#     def forward(self, dxy, dxyS, dz, dzS, eta, phi, pt, charge, cov, cpf_valid_mask, seq_len):
+#         B, n_cpf = dxy.shape
+#         helix = helix_from_kinematics(dxy, dxyS, dz, dzS, eta, phi, pt, charge, self.Bz_GeV)
+
+#         pair_mask = cpf_valid_mask.unsqueeze(2) & cpf_valid_mask.unsqueeze(1)
+#         eye = torch.eye(n_cpf, dtype=torch.bool, device=dxy.device).unsqueeze(0)
+#         pair_mask = pair_mask & (~eye)
+
+#         out = two_track_min_distance(helix, pair_mask, n_iter=self.n_iter)
+
+#         sigma_dxy = (dxy / dxyS.clamp_min(_TTMD_EPS)).abs()
+#         sigma_dz = (dz / dzS.clamp_min(_TTMD_EPS)).abs()
+#         sigma_lam = cov[..., 3].clamp_min(0).sqrt()
+#         sigma_phi = cov[..., 5].clamp_min(0).sqrt()
+
+#         sdxy_H, sdxy_G = _ttmd_pairwise(sigma_dxy)
+#         sdz_H, sdz_G = _ttmd_pairwise(sigma_dz)
+#         slam_H, slam_G = _ttmd_pairwise(sigma_lam)
+#         sphi_H, sphi_G = _ttmd_pairwise(sigma_phi)
+
+#         var_total = (
+#             sdxy_H ** 2 + sdxy_G ** 2 +
+#             sdz_H ** 2 + sdz_G ** 2 +
+#             (slam_H * out['path_H']) ** 2 + (sphi_H * out['path_H']) ** 2 +
+#             (slam_G * out['path_G']) ** 2 + (sphi_G * out['path_G']) ** 2
+#         ).clamp_min(_TTMD_EPS)
+#         chi2_sig = (out['dist'] ** 2) / var_total
+
+#         feats = torch.stack([
+#             torch.log1p(out['dist'].clamp_min(0)),
+#             torch.log1p(chi2_sig.clamp_min(0)),
+#             out['path_H'],
+#             out['path_G'],
+#         ], dim=-1)
+#         feats = feats * out['valid'].unsqueeze(-1).to(feats.dtype)
+#         feats = self.feat_norm(feats)
+#         feats = feats * out['valid'].unsqueeze(-1).to(feats.dtype)
+
+#         bias = self.proj(feats)
+#         bias = bias.permute(0, 3, 1, 2)
+
+#         full = bias.new_zeros(B, bias.size(1), seq_len, seq_len)
+#         full[:, :, :n_cpf, :n_cpf] = bias
+#         return full
+
+
 def normsq4_v2(p):
     r''' Minkowski square norm
          `\|p\|^2 = p[0]^2-p[1]^2-p[2]^2-p[3]^2`
@@ -179,8 +325,12 @@ def p3_norm(p, eps=1e-8):
     return p[:, :3] / p[:, :3].norm(dim=1, keepdim=True).clamp(min=eps)
 
 def pairwise_lv_fts(xi, xj, num_outputs=4, eps=1e-8, for_onnx=False, is_charged=None, indices=None):
-    pti, rapi, phii = to_ptrapphim(xi, False, eps=None, for_onnx=for_onnx).split((1, 1, 1), dim=1)
-    ptj, rapj, phij = to_ptrapphim(xj, False, eps=None, for_onnx=for_onnx).split((1, 1, 1), dim=1)
+    xi_kin, xi_cov = xi[:, :4, :], xi[:, 4:, :]
+    xj_kin, xj_cov = xj[:, :4, :], xj[:, 4:, :]
+
+
+    pti, rapi, phii = to_ptrapphim(xi_kin, False, eps=None, for_onnx=for_onnx).split((1, 1, 1), dim=1)
+    ptj, rapj, phij = to_ptrapphim(xj_kin, False, eps=None, for_onnx=for_onnx).split((1, 1, 1), dim=1)
 
     ai = torch.ne(pti, 0.0).to(xi.dtype)
     aj = torch.ne(ptj, 0.0).to(xi.dtype)
@@ -223,8 +373,10 @@ def pairwise_lv_fts(xi, xj, num_outputs=4, eps=1e-8, for_onnx=False, is_charged=
         sintheta = (1 - costheta**2).clamp(min=0, max=1).sqrt()
         outputs += [costheta, sintheta]
 
-    assert len(outputs) == num_outputs
+    outputs += [xi_cov, xj_cov]
+    
     o = torch.cat(outputs, dim=1) * mask
+    assert o.shape[1] == 16, f"Expected 16 channels, but got {o.shape[1]}"
     return o
 
 
@@ -248,7 +400,7 @@ def trunc_normal_(tensor, mean=0.0, std=1.0, a=-2.0, b=2.0):
     """
 
     def norm_cdf(x):
-        # Computes standard normal cumulative distribution function
+        
         return (1.0 + math.erf(x / math.sqrt(2.0))) / 2.0
 
     if (mean < a - 2 * std) or (mean > b + 2 * std):
@@ -259,25 +411,20 @@ def trunc_normal_(tensor, mean=0.0, std=1.0, a=-2.0, b=2.0):
         )
 
     with torch.no_grad():
-        # Values are generated by using a truncated uniform distribution and
-        # then using the inverse CDF for the normal distribution.
-        # Get upper and lower cdf values
+
+
         l = norm_cdf((a - mean) / std)
         u = norm_cdf((b - mean) / std)
 
-        # Uniformly fill tensor with values from [l, u], then translate to
-        # [2l-1, 2u-1].
         tensor.uniform_(2 * l - 1, 2 * u - 1)
 
-        # Use inverse cdf transform for normal distribution to get truncated
-        # standard normal
+
         tensor.erfinv_()
 
-        # Transform to proper mean, std
+
         tensor.mul_(std * math.sqrt(2.0))
         tensor.add_(mean)
 
-        # Clamp to ensure it's in the proper range
         tensor.clamp_(min=a, max=b)
         return tensor
 
@@ -370,30 +517,24 @@ class InputConv(nn.Module):
         return x
 
 class InputProcess(nn.Module):
-    def __init__(self, cpf_dim, npf_dim, vtx_dim, embed_dim, **kwargs):
+    def __init__(self, cpf_dim, vtx_dim, embed_dim, **kwargs):
         super(InputProcess, self).__init__(**kwargs)
 
         self.cpf_conv1 = InputConv(cpf_dim, embed_dim)
         self.cpf_conv3 = InputConv(embed_dim * 1, embed_dim)
 
-        self.npf_conv1 = InputConv(npf_dim, embed_dim)
-        self.npf_conv3 = InputConv(embed_dim * 1, embed_dim)
-
         self.vtx_conv1 = InputConv(vtx_dim, embed_dim)
         self.vtx_conv3 = InputConv(embed_dim * 1, embed_dim)
 
-    def forward(self, cpf, npf, vtx):
+    def forward(self, cpf, vtx):
     
         cpf = self.cpf_conv1(cpf, cpf, skip=False)
         cpf = self.cpf_conv3(cpf, cpf, skip=True)
 
-        npf = self.npf_conv1(npf, npf, skip=False)
-        npf = self.npf_conv3(npf, npf, skip=True)
-
         vtx = self.vtx_conv1(vtx, vtx, skip=False)
         vtx = self.vtx_conv3(vtx, vtx, skip=True)
 
-        out = torch.cat((cpf, npf, vtx), dim=1)
+        out = torch.cat((cpf, vtx), dim=1)
 
         return out
 
@@ -479,19 +620,19 @@ class HF_TransformerEncoderLayer(nn.Module):
             see the docs in Transformer class.
         """
         residual = src 
-        src = self.attn_norm(src) #Starting the Norm->Att->LS->Dr series
-        #merged_mask = self.self_attn.merge_masks(mask, padding_mask, src)[0]
+        src = self.attn_norm(src) 
+        
         src = self.self_attn(
             src,
             src,
             src,
             attn_mask=mask,
-            #attn_mask=merged_mask.reshape(-1, merged_mask.shape[2], merged_mask.shape[2]),
+            
         )[0]
         src = residual + src
         residual = src
 
-        src = self.ffn_norm(src) #Starting the Norm->FFN->LS->Dr series
+        src = self.ffn_norm(src) 
         src = self.ffn(src)
         src = residual + src
         
@@ -669,14 +810,14 @@ def get_mass(x, eps=1e-8):
 
 class ParticleTransformer2(Classifier_base):
     
+    
     classes = {
-        "track_id": ["Track_pdgId"]
+        "signal": ["ProbeTracks_isSig"],
     }
 
     integer_features = {
-            "global_features": ["nSV", "BeamSpot_z", "BeamSpot_sigmaZ", "nTrack", "BToKMuMu_pt", "BToKMuMu_eta"],
-            "cpf_candidates": ["Track_dxy", "Track_dxyS", "Track_dz", "Track_dzS", "Track_eta", "Track_phi", "Track_pt"],
-            "npf_candidates": ["Neutral_eta", "Neutral_phi", "Neutral_pt", "Neutral_energy"],
+            "global_features": ["nSV", "BeamSpot_z", "BeamSpot_sigmaZ", "nProbeTracks", "BsToPhiPhiTo4K_Bs_pt", "BsToPhiPhiTo4K_Bs_eta"],
+            "cpf_candidates": ["ProbeTracks_dxy", "ProbeTracks_dxyS", "ProbeTracks_dz", "ProbeTracks_dzS", "ProbeTracks_charge", "ProbeTracks_covQopQop", "ProbeTracks_covQopLam", "ProbeTracks_covQopPhi", "ProbeTracks_covLamLam", "ProbeTracks_covLamPhi", "ProbeTracks_covPhiPhi", "ProbeTracks_pt", "ProbeTracks_eta", "ProbeTracks_phi", "ProbeTracks_mass"],
             "vtx_features": ["SV_charge"],
     }
 
@@ -685,13 +826,14 @@ class ParticleTransformer2(Classifier_base):
     def __init__(
         self,
         config,
-        num_classes=1,
+        num_classes=2,
         num_enc=3,
         num_head=8,
         embed_dim=128,
         for_inference=False,
         build_4v=True,
         swiglu=True,
+        per_track_classification=True,
         **kwargs
     ):        
         super().__init__(config, **kwargs)
@@ -701,17 +843,27 @@ class ParticleTransformer2(Classifier_base):
         self.num_enc_layers = num_enc
         self.num_head = num_head
         self.dtype = torch.float16
+        self.per_track_classification = per_track_classification
 
-        _, cpf_dim, npf_dim, vtx_dim, _ = self.all_model_features_length()
+        _, cpf_dim, _, vtx_dim, _ = self.all_model_features_length()
         
-        cpf_dim = cpf_dim - 4
-        npf_dim = npf_dim - 4
-        vtx_dim = vtx_dim - 4
+        
+        self.cpf_has_cov = cpf_dim >= 10
+        cpf_sub = 10 if self.cpf_has_cov else 4
+        
+        c_dim = cpf_dim - cpf_sub
+        v_dim = vtx_dim - 4
 
-        self.InputProcess = InputProcess(cpf_dim, npf_dim, vtx_dim, embed_dim)
+        self.InputProcess = InputProcess(c_dim, v_dim, embed_dim)
         self.Linear = nn.Linear(embed_dim, num_classes)
+        if self.per_track_classification:
+            self.TrackLinear = nn.Linear(embed_dim, num_classes)
+            self.track_norm = RMSNorm(embed_dim)
 
-        self.pair_embed = PairEmbed(4, [3*num_head,]*2 + [num_head], for_onnx=for_inference)
+        self.pair_embed = PairEmbed(16, [3*num_head,]*2 + [num_head], for_onnx=for_inference)
+        # self.vtx_dist_bias = VertexDistanceBias(num_head=num_head)
+        # self.use_vtx_bias = True
+        # self.vtx_scale = nn.Parameter(torch.tensor(0.1))
         self.cls_norm = RMSNorm(embed_dim)
 
         EncoderLayer = HF_TransformerEncoderLayer(
@@ -732,38 +884,78 @@ class ParticleTransformer2(Classifier_base):
     
     def forward(self, inpt):
 
-        global_features, cpf_features, npf_features, vtx_features = inpt[0], inpt[1], inpt[2], inpt[3]
+        global_features, cpf_features, vtx_features = inpt[0], inpt[1], inpt[3]
 
         batch_size, n_cpf = cpf_features.shape[:2]
-        n_npf = npf_features.shape[1] if npf_features is not None else 0
         n_vtx = vtx_features.shape[1] if vtx_features is not None else 0
-        charged_cpf = torch.ones(batch_size, n_cpf, device=cpf_features.device, dtype=cpf_features.dtype)
-        neutral_npf = torch.zeros(batch_size, n_npf, device=cpf_features.device, dtype=cpf_features.dtype)
-        vtx_flag = torch.zeros(batch_size, n_vtx, device=cpf_features.device, dtype=cpf_features.dtype)
-        is_charged = torch.cat((charged_cpf, neutral_npf, vtx_flag), dim=1)
 
+        if self.cpf_has_cov:
+            cpf = cpf_features[:, :, :-10]
+            cpf_cov = cpf_features[:, :, -10:-4]
+        else:
+            cpf = cpf_features[:, :, :-4]
+            cpf_cov = torch.zeros(batch_size, n_cpf, 6, device=cpf_features.device, dtype=cpf_features.dtype)
 
+        # n_cpf_cols = cpf_features.shape[-1]
+        # if self.use_vtx_bias and n_cpf_cols >= 15 and n_cpf > 0:
+        #     dxy = cpf_features[:, :, 0]
+        #     dxyS = cpf_features[:, :, 1]
+        #     dz = cpf_features[:, :, 2]
+        #     dzS = cpf_features[:, :, 3]
+        #     charge = cpf_features[:, :, 4]
+        #     cov_for_bias = cpf_features[:, :, 5:11]
+        #     pt = cpf_features[:, :, 11]
+        #     eta = cpf_features[:, :, 12]
+        #     phi = cpf_features[:, :, 13]
+        #     cpf_valid_mask = (pt != 0.0) & (charge != 0.0) 
+        #     vtx_bias = self.vtx_dist_bias(dxy, dxyS, dz, dzS, eta, phi, pt, charge, cov_for_bias,
+        #                                    cpf_valid_mask, seq_len=n_cpf + n_vtx)
+        # else:
+        #     vtx_bias = None
 
-        cpf, npf, vtx = cpf_features[:, :, :-4], npf_features[:, :, :-4], vtx_features[:, :, :-4]
-        cpf_4v, npf_4v, vtx_4v = cpf_features[:, :, -4:], npf_features[:, :, -4:], vtx_features[:, :, -4:]
+        vtx = vtx_features[:, :, :-4] if vtx_features is not None else None
 
-        padding_mask = torch.cat((cpf_4v[:, :, :1], npf_4v[:, :, :1], vtx_4v[:, :, :1]), dim=1)
+        vtx_cov = torch.zeros(batch_size, n_vtx, 6, device=cpf_features.device, dtype=cpf_features.dtype)
+
+        cpf_4v = cpf_features[:, :, -4:]
+        vtx_4v = vtx_features[:, :, -4:] if vtx_features is not None else torch.zeros(batch_size, 0, 4, device=cpf_features.device, dtype=cpf_features.dtype)
+    
+        valid_masks = []
+        if n_cpf > 0:
+            valid_masks.append(cpf_4v[:, :, :1])
+        if n_vtx > 0:
+            valid_masks.append(vtx_4v[:, :, :1])
+
+        padding_mask = torch.cat(valid_masks, dim=1)
         padding_mask = torch.eq(padding_mask[:, :, 0], 0.0)
         pad = (padding_mask.unsqueeze(1) + padding_mask.unsqueeze(2)).to(cpf.dtype) * torch.finfo(self.dtype).min
 
         if self.build_4v:
             cpf_4v = build_E_p(cpf_4v)
-            npf_4v = build_E_p(npf_4v)
-            vtx_4v = build_E_p(vtx_4v)
+            if n_vtx > 0:
+                vtx_4v = build_E_p(vtx_4v)
 
-        enc = self.InputProcess(cpf, npf, vtx)
+        enc = self.InputProcess(cpf, vtx)
 
-        lorentz_vectors = torch.cat((cpf_4v, npf_4v, vtx_4v), dim=1)
-        v = lorentz_vectors.transpose(1, 2)
-        attn_mask = self.pair_embed(v, is_charged=is_charged)
+        lorentz_vectors = torch.cat([vec for vec in (cpf_4v, vtx_4v) if vec.shape[1] > 0], dim=1)
+        cov_vectors = torch.cat([vec for vec in (cpf_cov, vtx_cov) if vec.shape[1] > 0], dim=1)
+        combined_vectors = torch.cat((lorentz_vectors, cov_vectors), dim=-1)
+
+        v = combined_vectors.transpose(1, 2)
+        attn_mask = self.pair_embed(v)
         attn_mask = attn_mask + pad.unsqueeze(dim=1)
+        # if vtx_bias is not None:
+        #     attn_mask = attn_mask + self.vtx_scale * vtx_bias
 
         enc = self.Encoder(enc, attn_mask.reshape(-1, v.size(-1), v.size(-1)), padding_mask)
+
+        if self.per_track_classification:
+            
+            track_enc = enc[:, :n_cpf, :]
+            output = self.TrackLinear(self.track_norm(track_enc))
+            if self.for_inference:
+                output = torch.softmax(output, dim=-1)
+            return output
 
         cls_tokens = self.cls_token.expand(enc.size(0), 1, -1)
         cls_tokens = self.CLS_EncoderLayer1(cls_tokens, enc, padding_mask)
@@ -777,6 +969,52 @@ class ParticleTransformer2(Classifier_base):
             output = torch.softmax(output, dim=1)
 
         return output
+
+    def step(self, inpt, truth, loss_fn, attack=None, device="cpu", mixed_precision=True):
+        with torch.autocast(device, enabled=mixed_precision):
+            pred = self.forward(inpt)
+            if self.per_track_classification:
+                # pred: (batch, n_cpf, num_classes), truth: (batch, n_cpf) with
+                # -1 marking padding tracks (excluded here), 0/1 for real tracks.
+                pred_flat = pred.reshape(-1, pred.size(-1))
+                truth_flat = truth.reshape(-1).long()
+                valid = truth_flat >= 0
+                loss = loss_fn(pred_flat[valid].float(), truth_flat[valid]).mean()
+            else:
+                loss = loss_fn(pred.float(), truth).mean()
+        return pred, loss
+
+    def calculate_roc_list(self, predictions, truth):
+        from sklearn.metrics import roc_curve
+
+        predictions = np.asarray(predictions)
+        truth = np.asarray(truth)
+
+        if np.abs(np.mean(np.sum(predictions, axis=-1)) - 1) > 1e-3:
+            predictions = softmax(predictions, axis=-1)
+
+      
+        n_classes = predictions.shape[-1]
+        flat_pred = predictions.reshape(-1, n_classes)
+        flat_truth = truth.reshape(-1)
+
+        valid = np.isin(flat_truth, [0, 1])
+
+        signal_pred = flat_pred[:, 1]
+        bg_pred = flat_pred[:, 0]
+
+        with np.errstate(divide='ignore', invalid='ignore'):
+            signal_vs_bg = np.where((signal_pred + bg_pred) > 0, signal_pred / (signal_pred + bg_pred), -1)
+
+        is_signal = (flat_truth == 1) & valid
+        no_veto = valid
+
+        labels = ["signal_vs_bg"]
+        discs = [signal_vs_bg]
+        vetos = [no_veto]
+        truths = [is_signal]
+
+        return discs, truths, vetos, labels, ["signal-identification"], ["mis-id."]
 
 
 class ParticleTransformer2_JetClass(Classifier_base):
@@ -876,4 +1114,3 @@ class ParticleTransformer2_JetClass(Classifier_base):
             output = torch.softmax(output, dim=1)
 
         return output
-
