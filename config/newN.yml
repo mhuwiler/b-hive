@@ -1,0 +1,95 @@
+bins_pt:
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
+
+bins_eta:
+- -2.5
+- -2.0
+- -1.5
+- -1.0
+- -0.5
+- 0.0
+- 0.5
+- 1
+- 1.5
+- 2.0
+- 2.51
+
+pt_key: "BsToPhiPhiTo4K_Bs_pt"
+eta_key: "BsToPhiPhiTo4K_Bs_eta"
+
+treename:
+  "Events"
+
+global_features:
+- "nSV"
+- "BeamSpot_z"
+- "BeamSpot_sigmaZ"
+- "nProbeTracks"
+- "nBsToPhiPhiTo4K"
+- "BsToPhiPhiTo4K_Bs_pt"
+- "BsToPhiPhiTo4K_Bs_eta"
+
+
+
+cpf_candidates:
+- "ProbeTracks_dxy"
+- "ProbeTracks_dxyS"
+- "ProbeTracks_dz"
+- "ProbeTracks_dzS"
+- "ProbeTracks_charge"
+- "ProbeTracks_covQopQop"
+- "ProbeTracks_covQopLam"
+- "ProbeTracks_covQopPhi"
+- "ProbeTracks_covLamLam"
+- "ProbeTracks_covLamPhi"
+- "ProbeTracks_covPhiPhi"
+- "ProbeTracks_pt"      
+- "ProbeTracks_eta"
+- "ProbeTracks_phi"
+- "ProbeTracks_mass" 
+
+
+
+
+npf_candidates: []
+
+
+
+
+vtx_features:
+- "SV_dlen"
+- "SV_dlenSig"
+- "SV_mass"
+- "SV_ntracks"
+- "SV_ndof"
+- "SV_chi2"
+- "SV_pAngle"
+- "SV_dxy"
+- "SV_dxySig"
+- "SV_z"
+- "SV_y"
+- "SV_x"
+- "SV_pt"
+- "SV_eta"
+- "SV_phi"
+- "SV_charge"
+
+n_cpf_candidates: 31
+n_npf_candidates: 0
+n_vtx_candidates: 5
+
+truths:
+- "ProbeTracks_isSig"
+
+
+reference_flavour:
+ "ProbeTracks_isSig"
