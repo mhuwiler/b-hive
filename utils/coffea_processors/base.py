@@ -153,9 +153,12 @@ class DataPreprocessing_BaseClass(processor.ProcessorABC):
         )
         
         for truth_label in self.truths:
+            mask = truth[truth_label]
+            if mask.ndim > 1:
+                mask = mask.any(axis=1)
             self.truth_hists[truth_label].fill(
-                global_arr[self.pt_key][truth[truth_label]],
-                global_arr[self.eta_key][truth[truth_label]],
+                global_arr[self.pt_key][mask],
+                global_arr[self.eta_key][mask],
             )
 
         output_location = os.path.join(

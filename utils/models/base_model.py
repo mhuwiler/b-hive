@@ -55,7 +55,7 @@ class Classifier_base(nn.Module):
 
     def create_integers_defaults(self):
 
-        # Create indexes for each integer feature group
+       
         self.integers = [self._create_feature_indices(features, key) for key, features in self.integer_features.items()]
         # Defaults for all feature groups
         self.defaults = [torch.tensor([0]) for _ in self.integer_features]
@@ -86,7 +86,7 @@ class Classifier_base(nn.Module):
         return base_length
     
     def create_feature_shapes(self):
-        # Constructions of input shape from config.yaml file
+        
         len_glob_fts_full = self.calculate_feature_length('global_features', 'global_custom_features')
         len_cpf_fts_full = self.calculate_feature_length('cpf_candidates', 'cpf_custom_features')
         len_npf_fts_full = self.calculate_feature_length('npf_candidates', 'npf_custom_features')
@@ -136,7 +136,7 @@ class Classifier_base(nn.Module):
         gradient_accumulation_steps=1,
         **kwargs,
     ):
-        #Nested MLflow tracking setup
+        
         mlflow_parent_run = mlflow.active_run()
         if mlflow_parent_run:
             mlflow.start_run(nested=True, run_name="model_performance_metrics")
@@ -196,7 +196,7 @@ class Classifier_base(nn.Module):
                 "acc_val": acc_validation,
             }
             
-            # If MLflow tracking active, Log model metrics.
+          
             if mlflow_nested_run:
                 mlflow.log_metric("Training Loss", loss_training, step=t)
                 mlflow.log_metric("Training Accuracy", acc_training, step=t)
@@ -271,6 +271,7 @@ class Classifier_base(nn.Module):
             expand=True,
         ) as progress:
             N = 0
+            N_acc = 0
             task = progress.add_task("Inference...", total=dataloader.nits_expected)
             
             for (x, truth, w, process) in dataloader:
@@ -285,7 +286,13 @@ class Classifier_base(nn.Module):
                 
                 with torch.no_grad():
                     pred = self(inpt)
-                    loss = loss_fn(pred, truth.type(torch.LongTensor).to(device)).mean()
+                    if getattr(self, "per_track_classification", False):
+                        pred_flat = pred.reshape(-1, pred.size(-1))
+                        truth_flat = truth.reshape(-1).type(torch.LongTensor).to(device)
+                        valid = truth_flat >= 0
+                        loss = loss_fn(pred_flat[valid].float(), truth_flat[valid]).mean()
+                    else:
+                        loss = loss_fn(pred, truth.type(torch.LongTensor).to(device)).mean()
 
                 kinematics.append(inpt[0][..., :2].cpu().numpy())
                 truths.append(truth.cpu().numpy().astype(int))
@@ -293,9 +300,10 @@ class Classifier_base(nn.Module):
                 predictions.append(pred.cpu().numpy())
 
                 N += len(pred)
+                N_acc += truth.numel()
                 losses += loss.item() * len(pred)
                 accuracy += (
-                    (pred.argmax(1) == truth.to(device)).type(torch.float).sum().item()
+                    (pred.argmax(-1) == truth.to(device)).type(torch.float).sum().item()
                 )
                 
                 progress.update(
@@ -307,7 +315,7 @@ class Classifier_base(nn.Module):
                 )
             progress.update(task, completed=dataloader.nits_expected)
        
-        accuracy /= N
+        accuracy /= N_acc
         losses /= N
         print("  ", f"Average loss: {losses:.4f}")
         print("  ", f"Average accuracy: {float(100*accuracy):.4f}")
@@ -331,7 +339,7 @@ class Classifier_base(nn.Module):
         
         return predictions, truths, kinematics, processes, elapsed_column.elapsed_time
     
-    #@torch.compile(mode='max-autotune')
+   
     def step(self, inpt, truth, loss_fn, attack=None, device="cpu", mixed_precision=True):
         
         with torch.autocast(device, enabled=mixed_precision):
@@ -389,10 +397,9 @@ class Classifier_base(nn.Module):
                     if torch.isnan(loss).any():
                         raise ValueError("Loss contains NaN values! Something's wrong with calculation, please check.")
 
-                # Save unscaled loss for reporting
                 raw_loss = loss.item()
                 
-                # Normalize loss by gradient accumulation steps
+                
                 loss = loss / gradient_accumulation_steps
                 
                 if self.mixed_precision:
@@ -420,7 +427,7 @@ class Classifier_base(nn.Module):
      
                 losses += raw_loss
                 accuracy += (
-                    (pred.argmax(1) == truth.to(device)).type(torch.float).mean().item()
+                    (pred.argmax(-1) == truth.to(device)).type(torch.float).mean().item()
                 )
 
                 curr_lr = optimizer.param_groups[0]['lr']
@@ -480,6 +487,7 @@ class Classifier_base(nn.Module):
             expand=True,
         ) as progress:
             N = 0
+            N_acc = 0
             task = progress.add_task("Validation...", total=dataloader.nits_expected)
             for b, (x, truth, w, p) in enumerate(dataloader):
 
@@ -500,13 +508,13 @@ class Classifier_base(nn.Module):
                             raise ValueError("Loss contains NaN values! Something's wrong with calculation, please check.")
                         
                     losses += loss.item() * len(pred)
-
                     accuracy += (
-                        (pred.argmax(1) == truth.to(device))
+                        (pred.argmax(-1) == truth.to(device))
                         .type(torch.float)
                         .sum()
                         .item()
                     )
+                    N_acc += truth.numel()
                     if(terminal_plot):
                         predictions = np.append(predictions, pred.to("cpu").numpy(), axis=0)
                         truths = np.append(truths, truth.to("cpu").numpy(), axis=0)
@@ -521,7 +529,7 @@ class Classifier_base(nn.Module):
                     f"{b + 1}/~{dataloader.nits_expected} its"
                 )
             progress.update(task, completed=dataloader.nits_expected)
-        accuracy /= N
+        accuracy /= N_acc
         losses /= N
         print("  ", f"Validation loss: {losses:.4f}")
         print("  ", f"Validation accuracy: {float(100*accuracy):.4f}")
@@ -613,58 +621,29 @@ class Classifier_base(nn.Module):
         return (glob.detach(), cpf.detach(), npf.detach(), vtx.detach(), lt.detach()), truth
         
 
-    def calculate_roc_list(
-        self,
-        predictions,
-        truth,
-    ):
+    def calculate_roc_list(self, predictions, truth):
+        from sklearn.metrics import roc_curve
+
         if np.abs(np.mean(np.sum(predictions, axis=-1)) - 1) > 1e-3:
             predictions = softmax(predictions, axis=-1)
 
-        b_jets = (truth == 0) | (truth == 1) | (truth == 2)
-        c_jets = truth == 3
-        uds_jets = truth == 4
-        g_jets = truth == 5
-        l_jets = uds_jets | g_jets
-        summed_jets = b_jets + c_jets + l_jets
+        is_bg = truth == 0
+        is_signal = truth == 1
 
-        b_pred = predictions[:, :3].sum(axis=1)
-        c_pred = predictions[:, 3]
-        uds_pred = predictions[:, 4]
-        g_pred = predictions[:, 5]
-        l_pred = predictions[:, -2:].sum(axis=1)
+        signal_pred = predictions[:, 1]
+        bg_pred = predictions[:, 0]
 
         with np.errstate(divide='ignore', invalid='ignore'):
-            bvsl = np.where((b_pred + l_pred) > 0, (b_pred) / (b_pred + l_pred), -1)
-            bvsc = np.where((b_pred + c_pred) > 0, (b_pred) / (b_pred + c_pred), -1)
-            cvsb = np.where((b_pred + c_pred) > 0, (c_pred) / (b_pred + c_pred), -1)
-            cvsl = np.where((l_pred + c_pred) > 0, (c_pred) / (l_pred + c_pred), -1)
-            bvsall = np.where(
-                (b_pred + l_pred + c_pred) > 0, (b_pred) / (b_pred + l_pred + c_pred), -1
-            )
-            uds_vs_g = np.where((uds_pred + g_pred) > 0, (uds_pred) / (uds_pred + g_pred), -1)
+            signal_vs_bg = np.where((signal_pred + bg_pred) > 0, signal_pred / (signal_pred + bg_pred), -1)
 
-        b_veto = (truth != 0) & (truth != 1) & (truth != 2) & (summed_jets != 0)
-        c_veto = (truth != 3) & (summed_jets != 0)
-        bc_veto = (truth != 0) & (truth != 1) & (truth != 2) & (truth != 3) & (summed_jets != 0)
-        l_veto = (truth != 4) & (truth != 5) & (summed_jets != 0)
-        no_veto = np.ones(b_veto.shape, dtype=bool)
+        no_veto = np.ones(is_bg.shape, dtype=bool)
 
-        labels = ["bvsl", "bvsc", "cvsb", "cvsl", "bvsall", "uds_vs_g"]
-        discs = [bvsl, bvsc, cvsb, cvsl, bvsall, uds_vs_g]
-        vetos = [c_veto, l_veto, l_veto, b_veto, no_veto, bc_veto]
-        truths = [b_jets, b_jets, c_jets, c_jets, b_jets, uds_jets]
-        xlabels = [
-            "b-identification",
-            "b-identification",
-            "c-identification",
-            "c-identification",
-            "b-identification",
-            "uds-identification",
-        ]
-        ylabels = ["light mis-id.", "c mis-id", "b mis-id.", "light mis-id.", "mis-id.", "gluons mis-id."]
+        labels = ["signal_vs_bg"]
+        discs = [signal_vs_bg]
+        vetos = [no_veto]
+        truths = [is_signal]
 
-        return discs, truths, vetos, labels, xlabels, ylabels
+        return discs, truths, vetos, labels, ["signal-identification"], ["mis-id."]
 
     # train model for fixed amount of iterations instead of epoch
     def train_model_iter(
@@ -772,7 +751,7 @@ class Classifier_base(nn.Module):
       
                 losses += loss.item()
                 accuracy += (
-                    (pred.argmax(1) == truth.to(device)).type(torch.float).mean().item()
+                    (pred.argmax(-1) == truth.to(device)).type(torch.float).mean().item()
                 )
 
                 curr_lr = optimizer.param_groups[0]['lr']
