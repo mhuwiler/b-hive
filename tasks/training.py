@@ -203,7 +203,15 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
 
     def run(self):
         DataLoader, torch, np, pick_attack, plot_roc_list, plot_losses, plot_accuracy, SchedulerLoader, OptimizerLoader, DatasetLoader, Module = import_libraries()
-        
+        torch.manual_seed(self.seed)
+        np.random.seed(self.seed)
+        random.seed(self.seed)
+
+        def _worker_init_fn(worker_id):
+            worker_seed = self.seed + worker_id
+            np.random.seed(worker_seed)
+            random.seed(worker_seed)
+
         self.set_device()
 
         #MLflow tracking setup (optional)
@@ -417,6 +425,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             drop_last=False,
             pin_memory=True,  # Pin Memory for faster CPU/GPU memory load
             num_workers=self.n_threads,
+            worker_init_fn=_worker_init_fn,
         )
         # Expected number of iterations
         training_dataloader.nits_expected = expected_train_number_of_batches
@@ -427,6 +436,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             drop_last=False,
             pin_memory=True,
             num_workers=self.n_threads,
+            worker_init_fn=_worker_init_fn,
         )
         validation_dataloader.nits_expected = expected_val_number_of_batches
         

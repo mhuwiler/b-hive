@@ -1,0 +1,1 @@
+/eos/user/m/mhuwiler/coding/VertexingGNN/b-hive/filelists/BPH/sig_train_small.root

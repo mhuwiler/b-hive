@@ -39,9 +39,16 @@ class LZ4Dataset(IterableDataset):
         self.process_weights = process_weights
         self.device = device
         self.model_classes = model_classes
-        self.config_truths = list(config['truths'])
+        self.config_truths = (
+            list(config["truths"].keys()) if isinstance(config["truths"], dict) else list(config["truths"])
+        )
         self.num_truth = len(model_classes.keys())
-        self.num_ele = len(self.config_truths)
+        if isinstance(config["truths"], dict):
+            self.num_ele = len(self.config_truths)
+            self.per_track_truth = False
+        else:
+            self.num_ele = config["n_cpf_candidates"]
+            self.per_track_truth = True
         self.process_weights = (
             [config["process_weights"][p] for p in config["processes"]]
             if "process_weights" in config
@@ -93,10 +100,13 @@ class LZ4Dataset(IterableDataset):
 
             truths = np.zeros(s.shape[0])
             labels = s[:,-(self.num_ele+1):-1]
-            for index, (name, flavours) in enumerate(self.model_classes.items()):
-                for flav in flavours:
-                    idx = self.config_truths.index(flav)
-                    truths[labels[:,idx] == 1] = index
+            if self.per_track_truth:
+                truths = labels
+            else:
+                for index, (name, flavours) in enumerate(self.model_classes.items()):
+                    for flav in flavours:
+                        idx = self.config_truths.index(flav)
+                        truths[labels[:,idx] == 1] = index
             weights = s[:, -1]
             process = s[:, -(self.num_ele+2)]
             s = s[:,:-(self.num_ele+2)]
