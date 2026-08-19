@@ -4,6 +4,7 @@ import os
 import subprocess
 import json
 import random
+import functools
 import torch
 import lz4.frame
 from torch.utils.data import DataLoader
@@ -52,6 +53,12 @@ def check_memory_usage():
 def count_parameters(model):
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
     
+def _worker_init_fn(worker_id, seed):
+    import numpy as np
+    worker_seed = seed + worker_id
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
+
 def check_resume(base_path, model_prefix="model_", model_suffix=".pt", load_epoch=None):
     models = {}
     for p in Path(base_path).glob(f"{model_prefix}[0-9]*{model_suffix}"):
@@ -207,10 +214,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
         np.random.seed(self.seed)
         random.seed(self.seed)
 
-        def _worker_init_fn(worker_id):
-            worker_seed = self.seed + worker_id
-            np.random.seed(worker_seed)
-            random.seed(worker_seed)
+        worker_init_fn = functools.partial(_worker_init_fn, seed=self.seed)
 
         self.set_device()
 
@@ -425,7 +429,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             drop_last=False,
             pin_memory=True,  # Pin Memory for faster CPU/GPU memory load
             num_workers=self.n_threads,
-            worker_init_fn=_worker_init_fn,
+            worker_init_fn=worker_init_fn,
         )
         # Expected number of iterations
         training_dataloader.nits_expected = expected_train_number_of_batches
@@ -436,7 +440,7 @@ class TrainingTask(AttackDependency, TrainingDependency, DatasetDependency, ValD
             drop_last=False,
             pin_memory=True,
             num_workers=self.n_threads,
-            worker_init_fn=_worker_init_fn,
+            worker_init_fn=worker_init_fn,
         )
         validation_dataloader.nits_expected = expected_val_number_of_batches
         
