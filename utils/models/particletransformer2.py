@@ -70,7 +70,8 @@ def two_track_min_distance(helix, pair_mask, n_iter=4, max_jump=20.0, singular_t
         A21 = -h_G * (h_H * cospG * cospH + h_H * sinpH * sinpG + d2)
 
         det = A11 * A22 - A12 * A21
-        detI = torch.where(det.abs() > _TTMD_EPS, 1.0 / det, torch.zeros_like(det))
+        det_safe = torch.where(det.abs() > _TTMD_EPS, det, torch.ones_like(det))
+        detI = torch.where(det.abs() > _TTMD_EPS, 1.0 / det_safe, torch.zeros_like(det))
 
         z1 = h_H * (cospH * (a - h_G * sinpG) + sinpH * (b + h_G * cospG) + c1 * pH + d1 * pG + e1)
         z2 = -h_G * (cospG * (a + h_H * sinpH) + sinpG * (b - h_H * cospH) + c2 * pG + d2 * pH + e2)
