@@ -100,29 +100,42 @@ void AddTrainingTarget(const TString& filename)
 
 	int count = 0; 
 
-	auto AddTarget = [&count](const std::vector<float>& px, const int k1idx, const int k2idx, const int k3idx, const int k4idx) 
+	auto AddTarget = [&count](const ROOT::RVec<float>& px, const ROOT::RVec<int>& k1idx, const ROOT::RVec<int>& k2idx, const ROOT::RVec<int>& k3idx, const ROOT::RVec<int>& k4idx) 
 	{
 
 				int N = px.size(); 
 
-				assert(k1idx < N); 
-				assert(k2idx < N); 
-				assert(k3idx < N); 
-				assert(k4idx < N); 
+				assert(k1idx.size() == 1); 
+				assert(k2idx.size() == 1); 
+				assert(k3idx.size() == 1); 
+				assert(k4idx.size() == 1); 
+				
 
-				std::vector<int> truthMask(N, 0); 
+				const int k1 = k1idx.at(0); 
+				const int k2 = k2idx.at(0); 
+				const int k3 = k3idx.at(0); 
+				const int k4 = k4idx.at(0); 
 
-				truthMask[k1idx] = 1; 
+				ROOT::RVec<int> truthMask(N, 0); 
+
+				truthMask[k1] = 1; 
+				truthMask[k2] = 1; 
+				truthMask[k3] = 1; 
+				truthMask[k4] = 1; 
 
 
 
 				if (count % 1000 == 0) std::cout << "processed " << count << " events... " << std::endl;
+
+				count++; 
+
+				return truthMask; 
 	};
 	// Could use the following type: std::function<Tau (std::vector<Tau>, const int)>
 
 
 
-	//auto augmented = dataframe.Define("ProbeTracks_isSig", AddTarget, {"ProbeTracks_pt", "BsToPhiPhiTo4K_k1_idx", "BsToPhiPhiTo4K_k2_idx", "BsToPhiPhiTo4K_k3_idx", "BsToPhiPhiTo4K_k4_idx"});
+	auto augmented = dataframe.Define("ProbeTracks_isSig", AddTarget, {"ProbeTracks_pt", "BsToPhiPhiTo4K_k1_idx", "BsToPhiPhiTo4K_k2_idx", "BsToPhiPhiTo4K_k3_idx", "BsToPhiPhiTo4K_k4_idx"});
 	
 	
 	
@@ -136,7 +149,7 @@ void AddTrainingTarget(const TString& filename)
 	const std::vector<std::string> blacklist = {"v_Bcandidates", "b_tau"}; */
 
 	//pimped.Snapshot(filemanager.GetObject(outIndentifier), filemanager.GetFile(outIndentifier), purgeColumns(pimped.GetColumnNames(), blacklist)); 
-	//augmented.Snapshot(chain->GetName(), outname.Data()); 
+	augmented.Snapshot(chain->GetName(), outname.Data()); 
 
 	std::cout << "Processed " << count << " events. " << std::endl;
 
