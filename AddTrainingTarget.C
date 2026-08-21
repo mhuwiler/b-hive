@@ -5,6 +5,7 @@
 #include "TChain.h"
 #include "TLegend.h"
 #include <iostream>
+#include <atomic>
 
 
 using namespace ROOT; 
@@ -14,7 +15,7 @@ using namespace ROOT;
 
 void AddTrainingTarget(const TString& filename, bool isData = false) 
 {
-	ROOT::DisableImplicitMT(); 
+	//ROOT::EnableImplicitMT(); 
 
 	std::cout << "Starting processing" << std::endl; 
 
@@ -101,7 +102,8 @@ void AddTrainingTarget(const TString& filename, bool isData = false)
 
 	
 
-	int count = 0; 
+	std::atomic<int> count; 
+	count.store(0); 
 
 	auto AddTarget = [&count](const ROOT::RVec<float>& px, const ROOT::RVec<int>& k1idx, const ROOT::RVec<int>& k2idx, const ROOT::RVec<int>& k3idx, const ROOT::RVec<int>& k4idx) 
 	{
@@ -147,7 +149,8 @@ void AddTrainingTarget(const TString& filename, bool isData = false)
 
 
 
-				if (count % 1000 == 0) std::cout << "processed " << count << " events... " << std::endl;
+				int c = count.load();
+				if (c % 1000 == 0) std::cout << "processed " << c << " events... " << std::endl;
 
 				count++; 
 
@@ -181,7 +184,7 @@ void AddTrainingTarget(const TString& filename, bool isData = false)
 	//pimped.Snapshot(filemanager.GetObject(outIndentifier), filemanager.GetFile(outIndentifier), purgeColumns(pimped.GetColumnNames(), blacklist)); 
 	augmented.Snapshot(chain->GetName(), outname.Data()); 
 
-	std::cout << "Processed " << count << " events. " << std::endl;
+	std::cout << "Processed " << count.load() << " events. " << std::endl;
 
 
 }
