@@ -12,7 +12,7 @@ using namespace ROOT;
 
  
 
-void AddTrainingTarget(const TString& filename) 
+void AddTrainingTarget(const TString& filename, bool isData = false) 
 {
 	ROOT::DisableImplicitMT(); 
 
@@ -32,13 +32,16 @@ void AddTrainingTarget(const TString& filename)
 		if (!file.empty()) chain->Add(file.c_str()); 
 	}
 
-	chain->Print(); 
+	//chain->Print(); 
 
 
 	auto dataframe = RDataFrame(*chain); 
 
+
+	std::cout << "a total of " << chain->GetEntries() << " events" << std::endl; 
+
 	
-	dataframe.Display(); 
+	//dataframe.Display(); 
 
 	
 
@@ -134,8 +137,35 @@ void AddTrainingTarget(const TString& filename)
 	// Could use the following type: std::function<Tau (std::vector<Tau>, const int)>
 
 
+	auto AddMask = [&count](const ROOT::RVec<float>& px) 
+	{
 
-	auto augmented = dataframe.Define("ProbeTracks_isSig", AddTarget, {"ProbeTracks_pt", "BsToPhiPhiTo4K_k1_idx", "BsToPhiPhiTo4K_k2_idx", "BsToPhiPhiTo4K_k3_idx", "BsToPhiPhiTo4K_k4_idx"});
+				int N = px.size(); 
+
+
+				ROOT::RVec<int> truthMask(N, 0); 
+
+
+
+				if (count % 1000 == 0) std::cout << "processed " << count << " events... " << std::endl;
+
+				count++; 
+
+				return truthMask; 
+	};
+
+
+
+	auto augmented = dataframe.Define("dummy", []() {return 1;}, {});
+	if (isData) 
+	{
+		augmented = dataframe.Define("ProbeTracks_isSig", AddMask, {"ProbeTracks_pt"});
+	}
+	else
+	{
+		augmented = dataframe.Define("ProbeTracks_isSig", AddTarget, {"ProbeTracks_pt", "BsToPhiPhiTo4K_k1_idx", "BsToPhiPhiTo4K_k2_idx", "BsToPhiPhiTo4K_k3_idx", "BsToPhiPhiTo4K_k4_idx"});
+	}
+
 	
 	
 	
