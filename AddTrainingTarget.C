@@ -22,7 +22,7 @@ std::once_flag flag;
 
 void AddTrainingTarget(const TString& filename, bool isData = false) 
 {
-	//ROOT::EnableImplicitMT(); 
+	ROOT::EnableImplicitMT(); 
 
 	std::cout << "Starting processing" << std::endl; 
 
@@ -120,10 +120,11 @@ void AddTrainingTarget(const TString& filename, bool isData = false)
 
 				int N = px.size(); 
 
-				assert(k1idx.size() <= 1); 
-				assert(k2idx.size() <= 1); 
-				assert(k3idx.size() <= 1); 
-				assert(k4idx.size() <= 1); 
+				//std::cout << "Size of k1: " << k1idx.size() << " and k2 " << k2idx.size() << std::endl; 
+				//assert(k1idx.size() <= 1); 
+				//assert(k2idx.size() <= 1); 
+				//assert(k3idx.size() <= 1); 
+				//assert(k4idx.size() <= 1); 
 				
 
 				const int k1 = k1idx.at(0); 
@@ -133,10 +134,22 @@ void AddTrainingTarget(const TString& filename, bool isData = false)
 
 				ROOT::RVec<int> truthMask(N, 0); 
 
-				truthMask[k1] = 1; 
-				truthMask[k2] = 1; 
-				truthMask[k3] = 1; 
-				truthMask[k4] = 1; 
+				for (auto k1 : k1idx) 
+				{
+					truthMask[k1] = 1; 
+				}
+				for (auto k2 : k2idx) 
+				{
+					truthMask[k2] = 1; 
+				}
+				for (auto k3 : k3idx) 
+				{
+					truthMask[k3] = 1; 
+				}
+				for (auto k4 : k4idx) 
+				{
+					truthMask[k4] = 1; 
+				}
 
 
 
@@ -159,10 +172,9 @@ void AddTrainingTarget(const TString& filename, bool isData = false)
 
 
 
-				int c = count.load();
+				int c = count++;
 				if (c % 1000 == 0) std::cout << "processed " << c << " events... " << std::endl;
-
-				count++; 
+				
 
 				return truthMask; 
 	};
