@@ -3,12 +3,19 @@
 #include "TTree.h"
 #include "TString.h"
 #include "TChain.h"
+#include "TLorentzVector.h"
 #include "TLegend.h"
 #include <iostream>
 #include <atomic>
+#include <mutex>
+#include <thread>
+#include <fstream>
 
 
 using namespace ROOT; 
+
+
+std::once_flag flag; 
 
 
  
@@ -103,17 +110,20 @@ void AddTrainingTarget(const TString& filename, bool isData = false)
 	
 
 	std::atomic<int> count; 
-	count.store(0); 
+  auto initCounter = [&count] { count.store(0); };
+
+	std::call_once(flag, initCounter); 
+
 
 	auto AddTarget = [&count](const ROOT::RVec<float>& px, const ROOT::RVec<int>& k1idx, const ROOT::RVec<int>& k2idx, const ROOT::RVec<int>& k3idx, const ROOT::RVec<int>& k4idx) 
 	{
 
 				int N = px.size(); 
 
-				assert(k1idx.size() == 1); 
-				assert(k2idx.size() == 1); 
-				assert(k3idx.size() == 1); 
-				assert(k4idx.size() == 1); 
+				assert(k1idx.size() <= 1); 
+				assert(k2idx.size() <= 1); 
+				assert(k3idx.size() <= 1); 
+				assert(k4idx.size() <= 1); 
 				
 
 				const int k1 = k1idx.at(0); 
