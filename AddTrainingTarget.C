@@ -1,0 +1,145 @@
+#include "ROOT/RDataFrame.hxx"
+#include "TFile.h"
+#include "TTree.h"
+#include "TString.h"
+#include "TChain.h"
+#include "TLegend.h"
+#include <iostream>
+
+
+using namespace ROOT; 
+
+
+ 
+
+void AddTrainingTarget(const TString& filename) 
+{
+	ROOT::DisableImplicitMT(); 
+
+	std::cout << "Starting processing" << std::endl; 
+
+
+	TChain* chain = new TChain("Events"); //auto chain = std::make_unique<TChain>("Events"); 
+
+
+	TString outname = filename; 
+	outname.ReplaceAll(".txt", ".root"); 
+
+	std::ifstream filelist(filename); 
+	std::string file; 
+	while(std::getline(filelist, file)) 
+	{
+		if (!file.empty()) chain->Add(file.c_str()); 
+	}
+
+	chain->Print(); 
+
+
+	auto dataframe = RDataFrame(*chain); 
+
+	
+	dataframe.Display(); 
+
+	
+
+	// Defining the delta
+	auto P = [](double pt, double eta, double phi, double m) {
+		TLorentzVector V; 
+		V.SetPtEtaPhiM(pt, eta, phi, m); 
+		return V; 
+	}; 
+
+	auto P_v = [](std::vector<float>& pt, std::vector<float>& eta, std::vector<float>& phi, std::vector<float>& m) {
+		size_t vecSize = pt.size(); 
+		assert(eta.size() == vecSize and phi.size() == vecSize and m.size() == vecSize); 
+		std::vector<TLorentzVector> result; 
+		for (unsigned int i=0; i<vecSize; i++) 
+		{
+			TLorentzVector V; 
+			V.SetPtEtaPhiM(pt.at(i), eta.at(i), phi.at(i), m.at(i)); 
+			result.push_back(V); 
+		}
+		return result; 
+	}; 
+
+	auto invMass = [](TLorentzVector V1, TLorentzVector V2) {
+		auto V = V1 + V2; 
+		return V.M(); 
+	}; 
+
+	auto invMass_v = [](std::vector<TLorentzVector>& V1, std::vector<TLorentzVector>& V2) {
+		assert(V1.size() == V2.size()); 
+		std::vector<float> result; 
+		std::cout << "Size of branch (vector): " << V1.size() << std::endl; 
+		for (unsigned int i=0; i<V1.size(); i++) 
+		{
+			auto V = V1.at(i) + V2.at(i); 
+			result.push_back(V.M()); 
+		}
+		return result; 
+	}; 
+
+	//auto invMass_v2 = [invMass](std::vector<TLorentzVector>& V1, std::vector<TLorentzVector>& V2) {
+	//	assert(V1.size() == V2.size()); 
+	//	std::vector<float> result; 
+	//	for (unsigned int i=0; i<V1.size(); i++) 
+	//	{
+	//		result.push_back(std::invoke(invMass, V1, V2)); 
+	//	}
+	//	return result; 
+	//}; 
+
+	auto mass = [](TLorentzVector& V) {
+		return V.M(); 
+	}; 
+
+	
+	
+
+	
+
+	int count = 0; 
+
+	auto AddTarget = [&count](const std::vector<float>& px, const int k1idx, const int k2idx, const int k3idx, const int k4idx) 
+	{
+
+				int N = px.size(); 
+
+				assert(k1idx < N); 
+				assert(k2idx < N); 
+				assert(k3idx < N); 
+				assert(k4idx < N); 
+
+				std::vector<int> truthMask(N, 0); 
+
+				truthMask[k1idx] = 1; 
+
+
+
+				if (count % 1000 == 0) std::cout << "processed " << count << " events... " << std::endl;
+	};
+	// Could use the following type: std::function<Tau (std::vector<Tau>, const int)>
+
+
+
+	//auto augmented = dataframe.Define("ProbeTracks_isSig", AddTarget, {"ProbeTracks_pt", "BsToPhiPhiTo4K_k1_idx", "BsToPhiPhiTo4K_k2_idx", "BsToPhiPhiTo4K_k3_idx", "BsToPhiPhiTo4K_k4_idx"});
+	
+	
+	
+	/*#include "stringbranches.gcf"
+
+	for (auto branch : stringbranches) // Hack to fix string branche 
+	{
+		pimped = pimped.Redefine(branch, [](const ROOT::RVec<std::string> &v) {return std::vector<std::string>(v.begin(), v.end());}, {branch}); 
+	}
+
+	const std::vector<std::string> blacklist = {"v_Bcandidates", "b_tau"}; */
+
+	//pimped.Snapshot(filemanager.GetObject(outIndentifier), filemanager.GetFile(outIndentifier), purgeColumns(pimped.GetColumnNames(), blacklist)); 
+	//augmented.Snapshot(chain->GetName(), outname.Data()); 
+
+	std::cout << "Processed " << count << " events. " << std::endl;
+
+
+}
+
